@@ -1,0 +1,147 @@
+---
+title: "Mapped_reads_per_sample"
+output: html_document
+date: "2025-12-12"
+author: "JPS"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+rank<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt")
+unique(rank$sample)
+library(dplyr)
+
+df_pct_sample <- rank %>%
+  group_by(sample, Type) %>%
+  summarise(sum_value = sum(Value), .groups = "drop_last") %>%
+  mutate(total_sample = sum(sum_value)) %>%
+  mutate(pct_sample_type = 100 * sum_value / total_sample) %>%
+  ungroup()
+```
+
+```{r}
+library(dplyr)
+F_ctrl_npl_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+M_ctrl_npl_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+
+colnames(F_ctrl_npl_vs_smt)
+
+F_npl <- F_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_FCN`,`2_FCN`,`3_FCN`) %>%
+                               mutate(condition="F_npl") %>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+F_npl_long <- F_npl %>%
+  pivot_longer(
+    cols = c(`1_FCN`, `2_FCN`, `3_FCN`),
+    names_to = "sample",
+    values_to = "Value"
+  ) %>% 
+  filter(Value>0) 
+    
+
+F_smt <- F_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_FCS`,`2_FCS`,`3_FCS`) %>%
+                               mutate(condition="F_smt")%>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+
+F_smt_long <- F_smt %>%
+  pivot_longer(
+    cols = c(`1_FCS`,`2_FCS`,`3_FCS`),
+    names_to = "sample",
+    values_to = "Value"
+  )%>% 
+  filter(Value>0) 
+
+M_npl <- M_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_MCN`,`2_MCN`,`3_MCN`) %>%
+                               mutate(condition="M_npl")%>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+
+M_npl_long <- M_npl %>%
+  pivot_longer(
+    cols = c(`1_MCN`,`2_MCN`,`3_MCN`),
+    names_to = "sample",
+    values_to = "Value"
+  )%>% 
+  filter(Value>0)  
+
+M_smt <- M_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_MCS`,`2_MCS`,`3_MCS`) %>%
+                               mutate(condition="M_smt")%>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+
+M_smt_long <- M_smt %>%
+  pivot_longer(
+    cols = c(`1_MCS`,`2_MCS`,`3_MCS`),
+    names_to = "sample",
+    values_to = "Value"
+  )%>% 
+  filter(Value>0)  
+
+
+types_rna <- rbind(F_npl_long,F_smt_long,M_npl_long,M_smt_long)
+
+df_pct_sample <- types_rna %>%
+  # Suma total por muestra (todos los RNAs)
+  group_by(sample) %>%
+  mutate(total_sample = sum(Value)) %>%
+  ungroup() %>%
+  
+  # Ahora sumar por tipo dentro de cada muestra
+  group_by(sample, Type) %>%
+  summarise(sum_type = sum(Value),
+            total_sample = unique(total_sample),
+            .groups = "drop") %>%
+  
+  # Porcentaje del tipo respecto al total de la muestra
+  mutate(pct_sample_type = 100 * sum_type / total_sample)
+
+```
+
+```{r}
+df_pct_condition <- types_rna %>%
+  group_by(condition) %>%
+  mutate(total_condition = sum(Value)) %>%
+  ungroup() %>%
+  group_by(condition, Type) %>%
+  summarise(sum_type = sum(Value),
+            total_condition = unique(total_condition),
+            .groups = "drop") %>%
+  mutate(pct_condition_type = 100 * sum_type / total_condition)
+
+library(dplyr)
+library(ggplot2)
+
+# df_pct_condition viene de lo que hicimos antes:
+# columns: condition, Type, sum_type, total_condition, pct_condition_type
+
+type_order <- df_pct_condition %>%
+  group_by(Type) %>%
+  summarise(total_pct = sum(pct_condition_type), .groups = "drop") %>%
+  arrange(desc(total_pct)) %>%
+  pull(Type)
+
+df_plot <- df_pct_condition %>%
+  mutate(
+    Type = factor(Type, levels = type_order),
+    pct_label = sprintf("%.2f", pct_condition_type)  # 1 decimal para la etiqueta
+  )
+unique(df_plot$Type)
+df_plot <- df_plot %>% filter(Type %in% c("BambuTx","Mt_rRNA","Mt_tRNA","lncRNA","protein_coding","pseudogene","rRNA","scaRNA","snRNA","snoRNA"))
+mapped_counts_rna_types<- ggplot(df_plot, aes(x = Type, y = pct_condition_type, fill = condition)) +
+                                geom_col(position = position_dodge(width = 0.9)) +
+                                geom_text(aes(label = pct_label),
+                                          position = position_dodge(width = 0.9),
+                                          vjust = -0.5,          # empuja el texto hacia abajo, dentro de la barra
+                                          color = "black",
+                                          size = 2.5) +
+                                scale_y_continuous(expand = expansion(mult = c(0, 0.05))) +
+                                facet_wrap(~condition)+
+                                labs(x = "RNA type",
+                                     y = "Percent of normalized counts (%) ",
+                                     fill = "Condition") +
+                                theme_bw() +
+                                theme(
+                                  axis.text.x = element_text(angle = 45, hjust = 1)
+                                )
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/bar_mapped_reads_RNA_types_plot.pdf")), mapped_counts_rna_types, width = 7, height = 5)
+```

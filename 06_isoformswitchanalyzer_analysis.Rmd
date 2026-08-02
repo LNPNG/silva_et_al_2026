@@ -1,0 +1,900 @@
+---
+title: "06_isoformswitchanalyzer_analysis"
+output: html_document
+date: "2025-11-10"
+author: "JPS"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+output_dir <- "/media/administrador/PortableSSD/JPS_2/ISAR_DTU_results_strict/"
+dir.create(output_dir)
+#annotation file
+ann <- fread("/media/administrador/PortableSSD/JPS_2/reference/table_gene_name_txn_id_and_type.txt")
+```
+# Experimental design
+
+The dataset is a **balanced 2 × 2 factorial** long-read RNA-seq experiment in rat
+(*Rattus norvegicus*, mRatBN7.2 / Rn7), 3 biological replicates per group:
+
+| Sample IDs         | Sex    | Stratum    | Group label |
+|--------------------|--------|------------|-------------|
+| 1, 2, 3 (FCS)      | Female | Soma       | `F_Smt`     |
+| 1, 2, 3 (FCN)      | Female | Neuropil   | `F_Npl`     |
+| 1, 2, 3 (MCS)      | Male   | Soma       | `M_Smt`     |
+| 1, 2, 3 (MCN)      | Male   | Neuropil   | `M_Npl`     |
+
+Only **four** of the six pairwise contrasts are biologically meaningful (the two
+"cross" contrasts `F_Smt vs M_Npl` and `F_Npl vs M_Smt` confound both factors and
+are excluded throughout):
+
+* Sex effect within a stratum: `F_Smt vs M_Smt`, `F_Npl vs M_Npl`
+* Stratum effect within a sex: `F_Npl vs F_Smt`, `M_Npl vs M_Smt`
+
+# Transcript discovery and quantification (bambu)
+Bambu is run once on the sorted BAMs to jointly discover and quantify
+transcripts against the reference  = otation. The result (`se`) and the extended
+GTF are cached to disk so the rest of the report can run without re-executing
+this slow step
+
+```{r all samples}
+
+library(devtools)
+library(bambu)
+library(dplyr)
+library(data.table)
+library(ggrepel)
+
+#Input bam files
+test.bam <- c("/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/1_FCS_Rn7/1_FCS_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/2_FCS_Rn7/2_FCS_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/3_FCS_Rn7/3_FCS_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/1_FCN_Rn7/1_FCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/2_FCN_Rn7/2_FCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/3_FCN_Rn7/3_FCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/1_MCS_Rn7/1_MCS_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/2_MCS_Rn7/2_MCS_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/3_MCS_Rn7/3_MCS_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/1_MCN_Rn7/1_MCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/2_MCN_Rn7/2_MCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/3_MCN_Rn7/3_MCN_aln_3_sort.bam")
+
+#Input GTF file
+gtf.file <- "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz"
+
+#Input Genome Reference file
+fa.file <- "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.dna.toplevel.fa"
+
+#Format gtf file
+bambu <- otations <- prepare <- otations(gtf.file)
+
+#Run bambu
+se <- bambu(reads = test.bam, annotations = bambuAnnotations, genome = fa.file,trackReads = TRUE)
+
+```
+
+```{r}
+library(tidyverse)
+library(bambu)
+# obtener anotación
+gtf_bambu <- metadata(se)
+
+# 1. Extraer los rangos de las filas (que contienen la estructura de los transcritos)
+row_ranges <- rowRanges(se)
+
+# 2. Guardarlo como archivo GTF físico (Recomendado para IsoformSwitchAnalyzeR)
+writeToGTF(row_ranges, "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf")
+
+# Guardar el objeto 'se'
+saveRDS(se, file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/analisis_bambu_unificado.rds")
+
+# Para volver a cargarlo en cualquier momento:
+se <- readRDS("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/analisis_bambu_unificado.rds")
+
+# Convertir la lista de metadata a un data.frame plano
+metadata_df <- gtf_bambu$readToTranscriptMaps
+```
+# Isoform-level count matrix and Build the switchAnalyzeRlist
+```{r}
+mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/counts_transcript.txt")
+colnames(mtx) <- c("isoform_id","GENEID","1_FCS","2_FCS","3_FCS",
+                                     "1_FCN","2_FCN","3_FCN",
+                                     "1_MCS","2_MCS","3_MCS",
+                                     "1_MCN","2_MCN","3_MCN") 
+
+
+# 2. Preparar la matriz de cuentas para IsoformSwitchAnalyzeR
+# La primera columna DEBE ser el ID del transcrito (TXNAME)
+# El resto deben ser solo las muestras (eliminamos GENEID para que no se trate como muestra)
+isoform_counts <- mtx[, c("isoform_id", 
+                             "1_FCS", "2_FCS", "3_FCS", 
+                             "1_FCN", "2_FCN", "3_FCN", 
+                             "1_MCS", "2_MCS", "3_MCS", 
+                             "1_MCN", "2_MCN", "3_MCN")]
+
+isoform_counts <- as.data.frame(isoform_counts)
+isoform_counts[, -1] <- lapply(isoform_counts[, -1], function(x) as.numeric(as.character(x)))
+
+# 1. Definir los nombres de las muestras (IDs únicos)
+# He extraído los números iniciales para que sean claros
+sample_ids <- c(
+  "1_FCS", "2_FCS", "3_FCS",  # Female Soma
+  "1_FCN", "2_FCN", "3_FCN",    # Female Neuropila
+  "1_MCS", "2_MCS", "3_MCS",   # Male Soma
+  "1_MCN", "2_MCN", "3_MCN"    # Male Neuropila
+)
+
+# 2. Crear la tabla de diseño
+myDesign <- data.frame(
+  sampleID = sample_ids,
+  condition = factor(c(
+    rep("F_Smt", 3), # Female Soma
+    rep("F_Npl", 3), # Female Neuropila
+    rep("M_Smt", 3), # Male Soma
+    rep("M_Npl", 3)  # Male Neuropila,
+  )))
+
+# Ver la tabla para confirmar
+print(myDesign)
+
+library(IsoformSwitchAnalyzeR)
+mySwitchList <- importRdata(
+  isoformCountMatrix   = isoform_counts,     # Las cuentas crudas (integer)
+  designMatrix         = myDesign,           # Tu tabla con las 4 condiciones
+  isoformExonAnnoation = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf",     # El GTF extendido de Bambu
+  addAnnotatedORFs     = FALSE,                  # Ponlo en FALSE porque Bambu no da ORFs
+  showProgress         = TRUE
+)
+mySwitchList
+```
+
+#Estimation of Size factors
+```{r}
+library(DESeq2) 
+library(DEXSeq)
+
+sf <- estimateSizeFactorsForMatrix(mySwitchList$isoformCountMatrix[-1])
+print(sf)
+
+sf <- estimateSizeFactorsForMatrix(mySwitchList$isoformRepExpression[-1])
+print(sf)
+```
+# Pre-filter sensitivity analysis
+
+The choice of expression pre-filter and dIF threshold strongly
+affects how many switches are reported. Rather than committing to one setting
+blindly, we sweep a grid of pre-filters × dIF cutoffs and record how the counts
+move.
+```{r Pre-filter sensitivity analysis}
+library(dplyr)
+library(purrr)
+library(tidyr)
+library(ggplot2)
+
+dif_cutoffs <- c(0.1, 0.15, 0.2, 0.25, 0.3)
+
+# ==============================================================================
+# BLOCK 1: LAX PRE-FILTER (Gene > 1, Iso > 0)
+# ==============================================================================
+message("Processing Pre-filter 1...")
+
+mySwitchList <- importRdata(
+  isoformCountMatrix   = isoform_counts,     # Las cuentas crudas (integer)
+  designMatrix         = myDesign,           # Tu tabla con las 4 condiciones
+  isoformExonAnnoation = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf",     # El GTF extendido de Bambu
+  addAnnotatedORFs     = FALSE,                  # Ponlo en FALSE porque Bambu no da ORFs
+  showProgress         = TRUE
+)
+
+F1_Filtered <- preFilter(
+  mySwitchList,
+  geneExpressionCutoff = 1,
+  isoformExpressionCutoff = 0,
+  removeSingleIsoformGenes = TRUE,
+  keepIsoformInAllConditions = TRUE
+)
+
+F1_Tested <- isoformSwitchTestDEXSeq(
+  switchAnalyzeRlist = F1_Filtered,
+  reduceToSwitchingGenes = FALSE,
+)
+
+df_F1 <- map_dfr(dif_cutoffs, function(dif) {
+  summary_data <- extractSwitchSummary(F1_Tested, alpha = 0.05, dIFcutoff = dif)
+  if(!is.null(summary_data) && nrow(summary_data) > 0) {
+    summary_data <- summary_data %>% mutate(dIF_Filter = dif, Prefilter = "Gene > 1, Iso > 0")
+  }
+  return(summary_data)
+})
+
+# Clear intermediate memory for this block
+rm(F1_Filtered, F1_Tested)
+
+# ==============================================================================
+# BLOCK 2: MEDIUM PRE-FILTER (Gene > 1, Iso > 5)
+# ==============================================================================
+message("Processing Pre-filter 2...")
+mySwitchList <- importRdata(
+  isoformCountMatrix   = isoform_counts,     # Las cuentas crudas (integer)
+  designMatrix         = myDesign,           # Tu tabla con las 4 condiciones
+  isoformExonAnnoation = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf",     # El GTF extendido de Bambu
+  addAnnotatedORFs     = FALSE,                  # Ponlo en FALSE porque Bambu no da ORFs
+  showProgress         = TRUE
+)
+
+F2_Filtered <- preFilter(
+  mySwitchList,
+  geneExpressionCutoff = 1,
+  isoformExpressionCutoff = 5,
+  removeSingleIsoformGenes = TRUE,
+  keepIsoformInAllConditions = TRUE
+)
+
+F2_Tested <- isoformSwitchTestDEXSeq(
+  switchAnalyzeRlist = F2_Filtered,
+  reduceToSwitchingGenes = FALSE
+)
+
+df_F2 <- map_dfr(dif_cutoffs, function(dif) {
+  summary_data <- extractSwitchSummary(F2_Tested, alpha = 0.05, dIFcutoff = dif)
+  if(!is.null(summary_data) && nrow(summary_data) > 0) {
+    summary_data <- summary_data %>% mutate(dIF_Filter = dif, Prefilter = "Gene > 1, Iso > 5")
+  }
+  return(summary_data)
+})
+
+rm(F2_Filtered, F2_Tested)
+
+
+# ==============================================================================
+# BLOCK 3: STRICT PRE-FILTER (Gene > 20, Iso > 5)
+# ==============================================================================
+message("Processing Pre-filter 3...")
+mySwitchList <- importRdata(
+  isoformCountMatrix   = isoform_counts,     # Raw counts from bambu
+  designMatrix         = myDesign,           # 4 condition table
+  isoformExonAnnoation = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf",     # Extended GTF from bambu
+  addAnnotatedORFs     = FALSE,                  
+  showProgress         = TRUE
+)
+
+F3_Filtered <- preFilter(
+  mySwitchList,
+  geneExpressionCutoff = 20,
+  isoformExpressionCutoff = 5,
+  removeSingleIsoformGenes = TRUE,
+  keepIsoformInAllConditions = TRUE
+)
+
+F3_Tested <- isoformSwitchTestDEXSeq(
+  switchAnalyzeRlist = F3_Filtered,
+  reduceToSwitchingGenes = FALSE
+)
+
+df_F3 <- map_dfr(dif_cutoffs, function(dif) {
+  summary_data <- extractSwitchSummary(F3_Tested, alpha = 0.05, dIFcutoff = dif)
+  if(!is.null(summary_data) && nrow(summary_data) > 0) {
+    summary_data <- summary_data %>% mutate(dIF_Filter = dif, Prefilter = "Gene > 20, Iso > 5")
+  }
+  return(summary_data)
+})
+
+rm(F3_Filtered, F3_Tested)
+
+
+# ==============================================================================
+# BLOCK 4: LAX PRE-FILTER (Gene > 20, Iso > 0)
+# ==============================================================================
+message("Processing Pre-filter 2...")
+mySwitchList <- importRdata(
+  isoformCountMatrix   = isoform_counts,     # Las cuentas crudas (integer)
+  designMatrix         = myDesign,           # Tu tabla con las 4 condiciones
+  isoformExonAnnoation = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf",     # El GTF extendido de Bambu
+  addAnnotatedORFs     = FALSE,                  # Ponlo en FALSE porque Bambu no da ORFs
+  showProgress         = TRUE
+)
+
+F4_Filtered <- preFilter(
+  mySwitchList,
+  geneExpressionCutoff = 20,
+  isoformExpressionCutoff = 0,
+  removeSingleIsoformGenes = TRUE,
+  keepIsoformInAllConditions = TRUE
+)
+
+F4_Tested <- isoformSwitchTestDEXSeq(
+  switchAnalyzeRlist = F4_Filtered,
+  reduceToSwitchingGenes = FALSE
+)
+
+df_F4 <- map_dfr(dif_cutoffs, function(dif) {
+  summary_data <- extractSwitchSummary(F4_Tested, alpha = 0.05, dIFcutoff = dif)
+  if(!is.null(summary_data) && nrow(summary_data) > 0) {
+    summary_data <- summary_data %>% mutate(dIF_Filter = dif, Prefilter = "Gene > 20, Iso > 0")
+  }
+  return(summary_data)
+})
+
+# Clear intermediate memory for this block
+rm(F4_Filtered, F4_Tested)
+
+# ==============================================================================
+# COLLECTION AND MERGING OF INDEPENDENT TABLES
+# ==============================================================================
+master_switch_table <- bind_rows(df_F1, df_F2, df_F3, df_F4)
+
+# Quick console check to verify that the numbers differ:
+print(table(master_switch_table$Prefilter))
+
+# ==============================================================================
+# LONG FORMAT, FILTERING, AND DATA CLEANING
+# ==============================================================================
+master_long_table <- master_switch_table %>%
+  pivot_longer(
+    cols = starts_with("nr"),
+    names_to = "Metric",
+    values_to = "Count"
+  ) %>%
+  mutate(Metric = case_when(
+    Metric == "nrIsoforms" ~ "Number of Isoforms",
+    Metric == "nrSwitches" ~ "Number of Switches",
+    Metric == "nrGenes"    ~ "Number of Genes",
+    TRUE ~ Metric
+  ))
+
+master_filtered_table <- master_long_table %>%
+  filter(Comparison %in% c(
+    "F_Smt vs M_Smt", 
+    "F_Npl vs M_Npl", 
+    "F_Npl vs F_Smt", 
+    "M_Npl vs M_Smt"
+  )) %>%
+  mutate(
+    Comparison = factor(Comparison, levels = c(
+      "F_Smt vs M_Smt", 
+      "F_Npl vs M_Npl", 
+      "F_Npl vs F_Smt", 
+      "M_Npl vs M_Smt"
+    )),
+    Prefilter = factor(Prefilter, levels = c(
+      "Gene > 1, Iso > 0",
+      "Gene > 20, Iso > 0",
+      "Gene > 1, Iso > 5", 
+      "Gene > 20, Iso > 5"
+    ))
+  )
+
+# ==============================================================================
+# FINAL PLOT WITH FACET_WRAP (100% INDEPENDENT SCALES)
+# ==============================================================================
+sensiplot<- ggplot(master_filtered_table, aes(x = dIF_Filter, y = Count, color = Prefilter, group = Prefilter)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 1.8) +
+  scale_color_brewer(palette = "Set1") +
+  
+  # Key layout strategy: Uses facet_wrap to combine Metric and Comparison.
+  # nrow = 3 forces the 3 Metrics into distinct independent rows.
+  # scales = "free_y" successfully unlocks the Y-axis for EVERY individual facet plot.
+  facet_wrap(Metric ~ Comparison, scales = "free_y", nrow = 3) + 
+  
+  theme_bw() + 
+  labs(
+    title = "Cross-Sensitivity Analysis of IsoformSwitchAnalyzeR",
+    subtitle = "Combined Effect of dIF and Expression Pre-filters (Alpha = 0.05)",
+    x = "dIF Cutoff Used (Filter)",
+    y = "Total Count",
+    color = "Pre-filter Configuration"
+  ) +
+  theme(
+    strip.text = element_text(face = "bold", size = 9), # Text style for the facet labels
+    panel.spacing = unit(1, "lines"),
+    legend.position = "bottom"
+  )
+
+pdf(paste0(output_dir,"isoform_usage_sensitity_plot_3.pdf"), width = 8, height = 6)
+print(sensiplot)
+dev.off()
+
+```
+
+# Run DTU analysis with the selected Pre-Filter and save results
+```{r}
+mySwitchList <- importRdata(
+  isoformCountMatrix   = isoform_counts,     # Las cuentas crudas (integer)
+  designMatrix         = myDesign,           # Tu tabla con las 4 condiciones
+  isoformExonAnnoation = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf",     # El GTF extendido de Bambu
+  addAnnotatedORFs     = FALSE,                  # Ponlo en FALSE porque Bambu no da ORFs
+  showProgress         = TRUE
+)
+
+SwitchListFiltered <- preFilter(
+    mySwitchList,
+    geneExpressionCutoff = 20,
+    isoformExpressionCutoff = 5,
+    removeSingleIsoformGenes = TRUE
+)
+
+mySwitchList <- isoformSwitchTestDEXSeq(
+    switchAnalyzeRlist = SwitchListFiltered,
+    reduceToSwitchingGenes = FALSE,
+)
+
+
+# Save the object
+saveRDS(mySwitchList, file = paste0(output_dir,"mySwitchList_strict.rds"))
+
+# To reload the object
+mySwitchList <- readRDS(paste0(output_dir,"mySwitchList_strict.rds"))
+
+
+summary_switch<- extractSwitchSummary(mySwitchList)
+write.csv(summary_switch, paste0(output_dir,"summary_switch.csv"), row.names = FALSE)
+```
+
+#Extract significative changes in isoform usage DTU and annotation
+```{r}
+# This table contains details of each isoform analyzed
+isoform_res <- mySwitchList$isoformSwitchAnalysis
+
+#significant filtering
+isoform_res <-isoform_res %>% filter(padj<0.05)
+
+#annotation of the isoform
+ann <-  fread("/media/administrador/PortableSSD/JPS_2/reference/table_gene_name_txn_id_and_type.txt")
+isoform_res_ann<- merge(isoform_res,ann,by.x = "isoform_id", by.y = "Txn_id", all.x = TRUE)
+isoform_res_ann <- isoform_res_ann %>% mutate(comparison=paste0(condition_1,"_vs_",condition_2))
+colnames(isoform_res_ann)
+
+#Save the table
+write.csv(isoform_res_ann, paste0(output_dir,"All_significative_DTU.csv"), row.names = FALSE)
+```
+
+#Plot number of significative changes in isoform usage DTU by comparison and |dIF|>0.2
+```{r}
+library(ggplot2)
+library(dplyr)
+
+summary_data <- isoform_res_ann %>%
+  filter(
+    comparison %in% c(
+      "F_Smt_vs_M_Smt",
+      "M_Npl_vs_M_Smt",
+      "F_Npl_vs_F_Smt",
+      "F_Npl_vs_M_Npl"
+    ),
+    padj < 0.05,
+    abs(dIF) > 0.2
+  ) %>%
+  group_by(comparison) %>%
+  summarise(
+    n_isoforms = n(),
+    .groups = "drop"
+  )
+# 2. Crear el gráfico de barras
+barplot_dtu <- ggplot(summary_data, aes(x = comparison, y = n_isoforms, fill = comparison)) +
+                geom_bar(stat = "identity", color = "black", show.legend = FALSE) +
+                geom_text(aes(label = n_isoforms), vjust = -0.5, size = 4) + # Añade el número arriba
+                theme_minimal() +
+                labs(
+                  title = "Número de Isoformas Significativas por Comparación",
+                  subtitle = "Filtro: padj < 0.05",
+                  x = "Comparison",
+                  y = "Isoforms"
+                ) +
+                theme(axis.text.x = element_text(angle = 45, hjust = 1)) # Rota etiquetas si son largas
+
+pdf(paste0(output_dir,"isoform_usage_barplot_strict.pdf"), width = 4, height = 4)
+print(barplot_dtu) 
+dev.off()
+```
+#Function to generate heatmaps of genes with two significative isoforms with DTU
+```{r Heatmap function}
+generate_dIF_heatmap <- function(
+    data_table,           # Tu tabla con dIF, Symbol, Txn_name, comparison y padj
+    output_path, 
+    pdf_width = 3, 
+    pdf_height = 35,
+    dif_range = c(-0.5, 0.5) # Ajustable según tus datos
+) {
+  library(tidyverse)
+  library(ComplexHeatmap)
+  library(circlize)
+  library(grid)
+
+  # 1. Preparación de matrices
+  # Matrix de dIF (Colores)
+  dif_matrix <- data_table %>%
+    dplyr::select(Txn_name, comparison, dIF) %>%
+    pivot_wider(names_from = comparison, values_from = dIF) %>%
+    column_to_rownames("Txn_name") %>%
+    as.matrix()
+  
+  dif_matrix[is.na(dif_matrix)] <- 0
+
+  # Matrix de padj (Puntos)
+  padj_matrix <- data_table %>%
+    dplyr::select(Txn_name, comparison, padj) %>%
+    pivot_wider(names_from = comparison, values_from = padj) %>%
+    column_to_rownames("Txn_name") %>%
+    as.matrix()
+
+  # 2. Agrupación por Gen (Symbol) para el split visual
+  # Aseguramos que el orden coincida con la matriz
+  row_info <- data_table %>%
+    distinct(Txn_name, Symbol) %>%
+    filter(Txn_name %in% rownames(dif_matrix)) %>%
+    arrange(match(Txn_name, rownames(dif_matrix)))
+  
+  row_split_factor <- factor(row_info$Symbol)
+
+  # 3. Definición de colores y estética
+  col_fun = colorRamp2(c(dif_range[1], 0, dif_range[2]), 
+                       c("#a50026", "white", "#313695")) # Azul a Rojo (Divergente)
+
+  # 4. Función para los puntos de significancia (padj < 0.05)
+  dot_fun <- function(j, i, x, y, width, height, fill) {
+    p_val <- padj_matrix[i, j]
+    if (!is.na(p_val) && p_val < 0.05) {
+      grid.points(x, y, pch = 21, 
+                  gp = gpar(fill = "white", col = "black"), 
+                  size = unit(1.2, "mm"))
+    }
+  }
+
+  # 5. Construcción del Heatmap
+  ht <- Heatmap(
+    dif_matrix,
+    name = "dIF",
+    col = col_fun,
+    
+    # Estructura de filas
+    row_split = row_split_factor,
+    row_title_rot = 0,
+    row_title_gp = gpar(fontsize = 6, fontface = "bold"),
+    row_gap = unit(1, "mm"),
+    cluster_rows = FALSE, # Mantener orden por gen
+    show_row_names = TRUE,
+    row_names_gp = gpar(fontsize = 7),
+    
+    # Estructura de columnas
+    cluster_columns = FALSE,
+    column_names_rot = 45,
+    column_names_gp = gpar(fontsize = 6),
+    
+    # Puntos y bordes
+    cell_fun = dot_fun,
+    rect_gp = gpar(col = "grey90", lwd = 0.5), # Bordes de celdas
+    
+    # Títulos
+    column_title = "Differential Isoform Fraction (dIF)",
+    column_title_gp = gpar(fontsize = 6)
+  )
+
+  # 6. Guardado
+  pdf(output_path, width = pdf_width, height = pdf_height)
+  draw(ht, merge_legend = TRUE)
+  dev.off()
+}
+```
+
+# Classification of DTU changes of the two significative isoform by comparison
+```{r Heatmap function}
+# Classification of DTU changes of the two significative isoform by comparison
+library(dplyr)
+library(ggplot2)
+
+# This table contains details of each isoform analyzed
+isoform_res <- mySwitchList$isoformSwitchAnalysis
+#annotation of the isoform
+ann <-  fread("/media/administrador/PortableSSD/JPS_2/reference/table_gene_name_txn_id_and_type.txt")
+isoform_res_ann<- merge(isoform_res,ann,by.x = "isoform_id", by.y = "Txn_id", all.x = TRUE)
+isoform_res_ann <- isoform_res_ann %>% mutate(comparison=paste0(condition_1,"_vs_",condition_2))
+colnames(isoform_res_ann)
+
+
+#genes with two significant DTU isoforms with |dIF| > 0.2
+genes_two_isoforms <- isoform_res_ann %>%
+  filter(
+    comparison %in% c(
+      "F_Smt_vs_M_Smt",
+      "M_Npl_vs_M_Smt",
+      "F_Npl_vs_F_Smt",
+      "F_Npl_vs_M_Npl"
+    ),
+    padj < 0.05, 
+    abs(dIF) > 0.2
+  ) %>%
+  # Group by comparison and gene(Symbol)
+  group_by(comparison, Symbol) %>%
+  # Filter those with 2 isoforms
+  filter(n() == 2) %>%
+  # Verify that they are different isoform
+  filter(length(unique(Txn_name)) == 2) %>%
+  ungroup()
+
+genes_two_isoform_dtu_sign <- genes_two_isoforms %>% filter(padj<0.05)
+fwrite(genes_two_isoform_dtu_sign, paste0(output_dir,"genes_with_two_isoform_switch_significative.txt"))
+
+# classification of genes based on their change 
+count_types <- genes_two_isoforms %>%
+  group_by(Symbol) %>%
+  summarise(
+    is_stratum_specific =  any(comparison == "M_Npl_vs_M_Smt") & any(comparison == "F_Npl_vs_F_Smt"),
+    is_soma_sex_divergent = any(comparison == "F_Smt_vs_M_Smt"),
+    is_npl_sex_divergent  = any(comparison == "F_Npl_vs_M_Npl"),
+    is_female_stratum_specific = any(comparison == "F_Npl_vs_F_Smt"),
+    is_male_stratum_specific   = any(comparison == "M_Npl_vs_M_Smt"),
+    .groups = "drop"
+  ) %>%
+  mutate(Type = case_when(
+    is_stratum_specific ~ "Stratum Specific",
+    is_soma_sex_divergent ~ "Soma Sex Divergent",
+    is_npl_sex_divergent ~ "Neuropil Sex Divergent",
+    is_female_stratum_specific ~ "Female Stratum Specific",
+    is_male_stratum_specific ~ "Male Stratum Specific",
+    TRUE ~ "Other"
+  )) %>%
+  filter(Type != "Other")
+
+fwrite(count_types,paste0(output_dir,"genes_with_isoform_Switch.txt" ))
+#------------------------------------------------------------------------------------------------------------------
+
+F_strat_specific <- count_types %>% filter(Type=="Female Stratum Specific")
+F_strat_specific$Symbol
+
+M_strat_specific <- count_types %>% filter(Type=="Male Stratum Specific")
+M_strat_specific$Symbol
+
+N_sex_divergent <- count_types %>% filter(Type=="Neuropil Sex Divergent")
+N_sex_divergent$Symbol
+
+S_sex_divergent <- count_types %>% filter(Type=="Soma Sex Divergent")
+S_sex_divergent$Symbol
+
+FM_stratum_specific <- count_types %>% filter(Type=="Stratum Specific")
+FM_stratum_specific$Symbol
+
+#run again to keep all dIF values for the heatmaps including non significant changes for all comparisons 
+genes_two_isoforms <- isoform_res_ann %>%
+  filter(
+    comparison %in% c(
+      "F_Smt_vs_M_Smt",
+      "M_Npl_vs_M_Smt",
+      "F_Npl_vs_F_Smt",
+      "F_Npl_vs_M_Npl"
+    ),
+    #padj < 0.05, 
+    #abs(dIF) > 0.2
+  ) %>%
+  # Group by comparison and gene(Symbol)
+  group_by(comparison, Symbol) %>%
+  # Filter those with 2 isoforms
+  filter(n() == 2) %>%
+  # Verify that they are different isoform
+  filter(length(unique(Txn_name)) == 2) %>%
+  ungroup()
+
+FM_strat_specific_table <- genes_two_isoforms %>%  filter(Symbol %in% c(FM_stratum_specific$Symbol)) %>% 
+                                               filter(comparison!= "F_Npl_vs_M_Smt")%>% 
+                                               filter(comparison!= "F_Smt_vs_M_Npl") %>%
+                                               mutate(Type="Stratum Specific")
+
+
+generate_dIF_heatmap(
+    data_table = FM_strat_specific_table, 
+    output_path = paste0(output_dir,"heatmap_dIF_FM_strat_specific_table.pdf"),
+    dif_range = c(-0.6, 0.6), # Un rango un poco más amplio para ver bien el contraste
+    pdf_width = 2.5, 
+    pdf_height = 4 # Aumentamos altura si hay muchos genes
+)
+
+
+F_strat_specific_table <- genes_two_isoforms %>%  filter(Symbol %in% c(F_strat_specific$Symbol)) %>% 
+                                               filter(comparison!= "F_Npl_vs_M_Smt")%>% 
+                                               filter(comparison!= "F_Smt_vs_M_Npl")%>%
+                                               mutate(Type="Female Stratum Specific")
+
+
+
+generate_dIF_heatmap(
+    data_table = F_strat_specific_table, 
+    output_path = paste0(output_dir,"heatmap_dIF_F_strat_specific_table.pdf"),
+    dif_range = c(-0.6, 0.6), # Un rango un poco más amplio para ver bien el contraste
+    pdf_width = 2.5, 
+    pdf_height = 4 # Aumentamos altura si hay muchos genes
+)
+
+
+M_strat_specific_table <- genes_two_isoforms %>%  filter(Symbol %in% c(M_strat_specific$Symbol)) %>% 
+                                               filter(comparison!= "F_Npl_vs_M_Smt")%>% 
+                                               filter(comparison!= "F_Smt_vs_M_Npl")%>%
+                                               mutate(Type="Male Stratum Specific")
+
+
+generate_dIF_heatmap(
+    data_table = M_strat_specific_table, 
+    output_path = paste0(output_dir,"heatmap_dIF_M_strat_specific_table.pdf"),
+    dif_range = c(-0.6, 0.6), # Un rango un poco más amplio para ver bien el contraste
+    pdf_width = 2.5, 
+    pdf_height = 4 # Aumentamos altura si hay muchos genes
+)
+
+
+N_sex_divergent_table <- genes_two_isoforms %>%  filter(Symbol %in% c(N_sex_divergent$Symbol)) %>% 
+                                               filter(comparison!= "F_Npl_vs_M_Smt")%>% 
+                                               filter(comparison!= "F_Smt_vs_M_Npl")%>%
+                                               mutate(Type="Neuropil Sex Divergent")
+
+
+generate_dIF_heatmap(
+    data_table = N_sex_divergent_table, 
+    output_path = paste0(output_dir,"heatmap_dIF_N_sex_divergent_table.pdf"),
+    dif_range = c(-0.6, 0.6), # Un rango un poco más amplio para ver bien el contraste
+    pdf_width = 2.5, 
+    pdf_height = 2 # Aumentamos altura si hay muchos genes
+)
+
+
+S_sex_divergent_table <- genes_two_isoforms %>%  filter(Symbol %in% c(S_sex_divergent$Symbol)) %>% 
+                                               filter(comparison!= "F_Npl_vs_M_Smt")%>% 
+                                               filter(comparison!= "F_Smt_vs_M_Npl")%>%
+                                               mutate(Type="Soma Sex Divergent")
+
+generate_dIF_heatmap(
+    data_table = S_sex_divergent_table, 
+    output_path = paste0(output_dir,"heatmap_dIF_S_sex_divergent_table.pdf"),
+    dif_range = c(-0.6, 0.6), # Un rango un poco más amplio para ver bien el contraste
+    pdf_width = 2.5, 
+    pdf_height = 8 # Aumentamos altura si hay muchos genes
+)
+
+#Quantify the number of genes with two significant DTU changes
+genes_two_iso_heatmap<- rbind(FM_strat_specific_table,F_strat_specific_table,M_strat_specific_table,S_sex_divergent_table,N_sex_divergent_table)
+fwrite(genes_two_iso_heatmap, paste0("genes_with_two_isoform_switch_significative_heatmap.txt"))
+
+summary_genes_two_isoform_DTU <- genes_two_iso_heatmap %>%
+  group_by(Type) %>%
+  summarise( 
+    n_genes = n_distinct(Symbol),
+    .groups = "drop")
+
+Genes_DTU_divergents<- ggplot(summary_genes_two_isoform_DTU, aes(x =Type , y = n_genes, fill = Type)) +
+                  geom_bar(stat = "identity", color = "black") +
+                  geom_text(aes(label = n_genes), vjust = -0.5) +
+                  theme_minimal() +
+                  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+                  coord_flip()
+
+pdf(paste0(output_dir,"DTU_barplot_divergents_genes_two_isoforms_3.pdf"), width = 6, height = 4)
+print(Genes_DTU_divergents)
+dev.off()
+```
+
+# Annotation of the switch to plot changes
+```{r}
+library(BSgenome)
+#BiocManager::install("BSgenome.Rnorvegicus.UCSC.rn7")
+BSgenome.Rnorvegicus.UCSC.rn7 <- getBSgenome("BSgenome.Rnorvegicus.UCSC.rn7")
+mySwitchList <- analyzeORF(
+    mySwitchList, 
+    genomeObject = BSgenome.Rnorvegicus.UCSC.rn7,
+    showProgress = TRUE
+)
+ORF<- mySwitchList$orfAnalysis
+```
+
+# Plot changes for isoforms of interest
+```{r}
+pdf(paste0(output_dir,"ISAR_Cuta.pdf"), width = 6, height = 4)
+#Cuta
+switchPlot(
+    mySwitchList, 
+    gene = "ENSRNOG00000000481", # Reemplaza aquí
+    condition1 = "F_Npl", 
+    condition2 = "F_Smt"
+)
+dev.off()
+
+
+pdf(paste0(output_dir,"ISAR_Ppp3ca.pdf"), width = 6, height = 4)
+#Ppp3ca
+switchPlot(
+    mySwitchList, 
+    gene = "ENSRNOG00000009882", # Reemplaza aquí
+    condition1 = "M_Npl", 
+    condition2 = "M_Smt",
+    plotTopology = FALSE
+          )
+
+#Ppp3ca
+switchPlot(
+    mySwitchList, 
+    gene = "ENSRNOG00000009882", # Reemplaza aquí
+    condition1 = "F_Npl", 
+    condition2 = "F_Smt",
+    plotTopology = FALSE
+)
+dev.off()
+
+#Clptm1l
+pdf(paste0(output_dir,"ISAR_Clptm1l.pdf"), width = 6, height = 4)
+switchPlot(
+              mySwitchList, 
+              gene = "ENSRNOG00000016923", # Reemplaza aquí
+              condition1 = "M_Npl", 
+              condition2 = "M_Smt",
+              plotTopology = FALSE
+          )
+dev.off()
+
+
+#Cx3cl1
+pdf(paste0(output_dir,"ISAR_Cx3cl1.pdf"), width = 6, height = 4)
+switchPlot(
+              mySwitchList, 
+              gene = "ENSRNOG00000016326", # Reemplaza aquí
+              condition1 = "F_Smt", 
+              condition2 = "M_Smt",
+              plotTopology = FALSE
+          )
+dev.off()
+
+#Uhmk1
+pdf(paste0(output_dir,"ISAR_Uhmk1.pdf"), width = 6, height = 4)
+switchPlot(
+              mySwitchList, 
+              gene = "ENSRNOG00000002941", # Reemplaza aquí
+              condition1 = "F_Smt", 
+              condition2 = "M_Smt",
+              plotTopology = FALSE
+          )
+dev.off()
+
+#Nfib
+pdf(paste0(output_dir,"ISAR_Nfib.pdf"), width = 6, height = 4)
+switchPlot(
+              mySwitchList, 
+              gene = "ENSRNOG00000009795", # Reemplaza aquí
+              condition1 = "F_Smt", 
+              condition2 = "M_Smt",
+              plotTopology = FALSE
+          )
+switchPlot(
+              mySwitchList, 
+              gene = "ENSRNOG00000009795", # Reemplaza aquí
+              condition1 = "M_Npl", 
+              condition2 = "M_Smt",
+              plotTopology = FALSE
+)
+dev.off()
+
+#Ubl3
+pdf(paste0(output_dir,"ISAR_Ubl3.pdf"), width = 6, height = 4)
+switchPlot(
+              mySwitchList, 
+              gene = "ENSRNOG00000000921", # Reemplaza aquí
+              condition1 = "F_Smt", 
+              condition2 = "M_Smt",
+              plotTopology = FALSE
+          )
+dev.off()
+
+```
+# Extract detailed information of the switch
+```{r}
+mySwitchList <- analyzeAlternativeSplicing(
+     mySwitchList,
+     quiet = FALSE
+ )
+ASA <- mySwitchList$AlternativeSplicingAnalysis
+
+ann <- fread("/media/administrador/PortableSSD/JPS_2/reference/table_gene_name_txn_id_and_type.txt")
+ASA_res_ann<- merge(ASA,ann,by.x = "isoform_id", by.y = "Txn_id", all.x = TRUE)
+
+fwrite(ASA_res_ann,paste0(output_dir,"ASA_wide_detailed_table.txt"))
+ASA_res_ann_filt <- ASA_res_ann %>% filter(str_detect(Txn_name, "Cuta|Ppp3ca|Clptm1l|Cx3cl1|Uhmk1|Nfib"))
+fwrite(ASA_res_ann_filt,paste0(output_dir,"ASA_wide_detailed_table_filt.txt"))
+```

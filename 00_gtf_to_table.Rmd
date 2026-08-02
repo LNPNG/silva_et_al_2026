@@ -1,0 +1,99 @@
+---
+title: "00_gtf_to_table"
+output: html_document
+date: "2025-04-02"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+```
+
+```{r}
+library(tidyverse)
+# Read annotation file
+gtf <- read_tsv(
+  "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  comment = "#",
+  col_names = F
+) %>%
+  mutate(ID = str_remove(X9, '^.*gene_id "')) %>%
+  mutate(ID = str_remove(ID, '".*$')) %>%
+  mutate(Symbol = str_remove(X9, '^.*gene_name "')) %>%
+  mutate(Symbol = str_remove(Symbol, '".*$')) %>%
+  dplyr::select(ID, Symbol) %>%
+  distinct() %>%
+  filter(Symbol != "gene_id ")
+
+write.table(gtf,"/media/administrator/Storage_1/JPS/reference/table_id_to_gene.txt",quote = F,col.names = T,row.names = F,sep = "\t")
+
+
+gtf <- read_tsv(
+  "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  comment = "#",
+  col_names = F
+) %>%
+  mutate(Loc= paste0(X1,":",X4,"-",X5))%>%
+  mutate(ID = str_remove(X9, '^.*gene_id "')) %>%
+  mutate(ID = str_remove(ID, '".*$')) %>%
+  mutate(Symbol = str_remove(X9, '^.*gene_name "')) %>%
+  mutate(Symbol = str_remove(Symbol, '".*$')) %>%
+  dplyr::select(ID, Symbol,Loc) %>%
+  distinct() %>%
+  filter(Symbol != "gene_id ")
+
+write.table(gtf,"/media/administrator/Storage_1/JPS/reference/table_id_to_gene_coord.txt",quote = F,col.names = T,row.names = F)
+
+library(dplyr)
+library(readr)
+library(stringr)
+gtf <- read_tsv(
+  "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  comment = "#",
+  col_names = F
+) %>%
+  mutate(Type= str_remove(X9, '^.*gene_biotype "'))%>%
+  mutate(Type = str_remove(Type, '".*$')) %>%
+  mutate(Loc= paste0(X1,":",X4,"-",X5))%>%
+  mutate(ID = str_remove(X9, '^.*gene_id "')) %>%
+  mutate(ID = str_remove(ID, '".*$')) %>%
+  mutate(Symbol = str_remove(X9, '^.*gene_name "')) %>%
+  mutate(Symbol = str_remove(Symbol, '".*$')) %>%
+  dplyr::select(ID, Symbol,Loc,Type) %>%
+  distinct() %>%
+  filter(Symbol != "gene_id ")
+
+write.table(gtf,"/media/administrator/Storage_1/JPS/reference/table_id_to_gene_coord_and_type.txt",quote = F,col.names = T,row.names = F,sep="\t")
+
+```
+
+```{r}
+#Tabla Id de transcritos 
+library(dplyr)
+library(readr)
+library(stringr)
+gtf <- read_tsv(
+  "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  comment = "#",
+  col_names = F
+) %>%
+  mutate(Type= str_remove(X9, '^.*gene_biotype "'))%>%
+  mutate(Type = str_remove(Type, '".*$')) %>%
+  mutate(Loc= paste0(X1,":",X4,"-",X5))%>%
+  mutate(ID = str_remove(X9, '^.*gene_id "')) %>%
+  mutate(ID = str_remove(ID, '".*$')) %>%
+  mutate(Symbol = str_remove(X9, '^.*gene_name "')) %>%
+  mutate(Symbol = str_remove(Symbol, '".*$')) %>%
+  mutate(Txn_id = str_remove(X9,'^.*transcript_id "')) %>%
+  mutate(Txn_id = str_remove(Txn_id, '".*$')) %>%
+  mutate(Txn_name = str_remove(X9,'^.*transcript_name "')) %>%
+  mutate(Txn_name = str_remove(Txn_name, '".*$')) %>%
+  dplyr::select(ID, Symbol,Type,Txn_id,Txn_name) %>%
+  distinct() %>%
+  filter(!str_detect(Txn_id, "gene_id")) %>%
+  mutate(Txn_name = if_else(str_detect(Txn_name, "gene_id"), Txn_id,Txn_name))%>%
+  filter(Symbol != "Txn_id ")
+
+write.table(gtf,"/media/administrator/Storage_1/JPS/reference/table_gene_name_txn_id_and_type.txt",quote = F,col.names = T,row.names = F,sep="\t")
+```
+

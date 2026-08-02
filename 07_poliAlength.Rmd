@@ -1,0 +1,1155 @@
+---
+title: "tx_length_analysis"
+output: html_document
+date: "2025-11-12"
+author: "JPS"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+
+#Crear archivos con la seleccion de genes a utilizar para filtrar los bams
+
+Fem_genes<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated.txt", sep="\t")
+
+Fem_Npl_genes<- Fem_genes %>% filter(Regulation=="Up") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+Fem_Smt_genes<- Fem_genes %>% filter(Regulation=="Down") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+Fem_Unch_genes<- Fem_genes %>% filter(Regulation=="Unchanged") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+
+Male_genes<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated.txt", sep="\t")
+
+Male_Npl_genes<- Male_genes %>% filter(Regulation=="Up") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+Male_Smt_genes<- Male_genes %>% filter(Regulation=="Down") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+Male_Unch_genes<- Male_genes %>% filter(Regulation=="Unchanged") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+
+FM_Smt_genes<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/DE_results_annotated.txt", sep="\t")
+
+F_Smt_M_genes<- FM_Smt_genes %>% filter(Regulation=="Up") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+M_Smt_F_genes<- FM_Smt_genes %>% filter(Regulation=="Down") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+M_Smt_F_genes_Unch<- FM_Smt_genes %>% filter(Regulation=="Unchanged") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+
+FM_Npl_genes<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated.txt", sep="\t")
+
+F_Npl_M_genes<- FM_Npl_genes %>% filter(Regulation=="Up") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+M_Npl_F_genes<- FM_Npl_genes %>% filter(Regulation=="Down") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+M_Npl_F_genes_Unch<- FM_Npl_genes %>% filter(Regulation=="Unchanged") %>%
+                                  dplyr::select(Txn_name) %>%
+                                  filter(Txn_name!="")
+
+
+fwrite(Fem_Npl_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Npl_Symbol.txt")
+fwrite(Fem_Smt_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Smt_Symbol.txt")
+fwrite(Fem_Unch_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Unch_Symbol.txt")
+
+fwrite(Male_Npl_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Npl_Symbol.txt")
+fwrite(Male_Smt_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Smt_Symbol.txt")
+fwrite(Male_Unch_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Unch_Symbol.txt")
+
+fwrite(F_Smt_M_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/F_Smt_M_Symbol.txt")
+fwrite(M_Smt_F_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Smt_F_Symbol.txt")
+fwrite(M_Smt_F_genes_Unch,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Smt_F_Unch_Symbol.txt")
+
+fwrite(F_Npl_M_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/F_Npl_M_Symbol.txt")
+fwrite(M_Npl_F_genes,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Npl_F_Symbol.txt")
+fwrite(M_Npl_F_genes_Unch,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Npl_F_Unch_Symbol.txt")
+```
+
+```{bash}
+# CREATE MARGED BAMs
+samtools merge /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged.bam /media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/1_FCN_Rn7/1_FCN_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/2_FCN_Rn7/2_FCN_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/3_FCN_Rn7/3_FCN_aln_3_sort.bam
+
+samtools sort /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged.bam -o /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged_sorted.bam
+
+samtools index /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged_sorted.bam
+#----------------------------------------------------------------------------------------------------
+
+samtools merge /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged.bam /media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/1_FCS_Rn7/1_FCS_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/2_FCS_Rn7/2_FCS_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/3_FCS_Rn7/3_FCS_aln_3_sort.bam
+
+samtools sort /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged.bam -o /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged_sorted.bam
+
+samtools index /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged_sorted.bam
+#--------------------------------------------------------------------------------------------------------
+
+samtools merge /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged.bam /media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/1_MCN_Rn7/1_MCN_aln_3_sort.bam  /media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/2_MCN_Rn7/2_MCN_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/3_MCN_Rn7/3_MCN_aln_3_sort.bam
+
+samtools sort /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged.bam -o /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged_sorted.bam
+
+samtools index /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged_sorted.bam
+#----------------------------------------------------------------------------------------------------
+
+samtools merge /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged.bam /media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/1_MCS_Rn7/1_MCS_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/2_MCS_Rn7/2_MCS_aln_3_sort.bam /media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/3_MCS_Rn7/3_MCS_aln_3_sort.bam
+
+samtools sort /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged.bam -o /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged_sorted.bam
+
+samtools index /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged_sorted.bam
+
+```
+
+```{bash}
+#Obtener bed con los genes seleccionados a partir de la anotación de referencia
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Npl_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Npl_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Smt_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Smt_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Npl_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Npl_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Smt_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Smt_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/F_Smt_M_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/F_Smt_M_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Smt_F_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Smt_F_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/F_Npl_M_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/F_Npl_M_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Npl_F_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Npl_F_Symbol.bed
+
+#---------
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Unch_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Unch_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Unch_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Unch_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Smt_F_Unch_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Smt_F_Unch_Symbol.bed
+
+grep -wFf <(sed 's/\r$//' /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Npl_F_Unch_Symbol.txt) /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus_mRatBN7.2_113.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/M_Npl_F_Unch_Symbol.bed
+
+```
+
+
+```{bash}
+# female enrichment
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Npl_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCN_1_2_3_Fem_Npl_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Npl_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCS_1_2_3_Fem_Npl_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Smt_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCS_1_2_3_Fem_Smt_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Smt_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCN_1_2_3_Fem_Smt_Symbol.bam
+
+#para los unchanged
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCN_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Unch_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCN_1_2_3_Fem_Unch_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/FCS_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Fem_Unch_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCS_1_2_3_Fem_Unch_Symbol.bam
+
+
+#Male enrichment
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Npl_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCN_1_2_3_Male_Npl_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Npl_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCS_1_2_3_Male_Npl_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Smt_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCS_1_2_3_Male_Smt_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Smt_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCN_1_2_3_Male_Smt_Symbol.bam
+
+
+#unchanged
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCN_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Unch_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCN_1_2_3_Male_Unch_Symbol.bam
+
+bedtools intersect -a /media/administrator/Storage_1/JPS_2/Paper_metodologico/MCS_1_2_3_merged_sorted.bam -b /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Male_Unch_Symbol.bed > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCS_1_2_3_Male_Unch_Symbol.bam
+
+```
+
+
+
+```{bash}
+mkdir /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCN_1_2_3_Fem_Npl_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Npl_Symbol_poliA.txt
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCS_1_2_3_Fem_Smt_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Smt_Symbol_poliA.txt
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCN_1_2_3_Male_Npl_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Npl_Symbol_poliA.txt
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCS_1_2_3_Male_Smt_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Smt_Symbol_poliA.txt
+
+
+```
+```{bash}
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCN_1_2_3_Fem_Unch_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Unch_Symbol_poliA.txt
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCS_1_2_3_Fem_Unch_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Unch_Symbol_poliA.txt
+
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCN_1_2_3_Male_Unch_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Unch_Symbol_poliA.txt
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCS_1_2_3_Male_Unch_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Unch_Symbol_poliA.txt
+
+```
+
+```{bash}
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCS_1_2_3_Fem_Npl_Symbol.bam\
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Npl_Symbol_poliA.txt
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/FCN_1_2_3_Fem_Smt_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Smt_Symbol_poliA.txt
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCS_1_2_3_Male_Npl_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Npl_Symbol_poliA.txt
+
+
+samtools view /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/MCN_1_2_3_Male_Smt_Symbol.bam \
+| awk 'BEGIN {
+  OFS="\t";
+  print "ReadID", "Transcript", "Position", "Strand", "PolyA_length";
+}
+{
+  polya="NA";
+  strand="NA";
+  for (i=12; i<=NF; i++) {
+    if ($i ~ /^pt:i:/) {
+      split($i, a, ":");
+      polya=a[3];
+    }
+    if ($i ~ /^XS:A:/) {
+      split($i, b, ":");
+      strand=b[3];
+    }
+  }
+  print $1, $3, $4, strand, polya;
+}' > /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Smt_Symbol_poliA.txt
+
+```
+
+
+```{r}
+Fem_Npl_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Npl_Symbol_poliA.txt")
+Fem_Smt_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Smt_Symbol_poliA.txt")
+Male_Npl_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Npl_Symbol_poliA.txt")
+Male_Smt_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Smt_Symbol_poliA.txt")
+
+Fem_Npl_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Smt_Symbol_poliA.txt")
+Fem_Smt_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Npl_Symbol_poliA.txt")
+Male_Npl_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Smt_Symbol_poliA.txt")
+Male_Smt_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Npl_Symbol_poliA.txt")
+
+
+Fem_Unch_FCN_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Unch_Symbol_poliA.txt")
+Fem_Unch_FCS_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Unch_Symbol_poliA.txt")
+Fem_Unch_pA <- rbind(Fem_Unch_FCN_pA,Fem_Unch_FCS_pA)
+
+Male_Unch_MCN_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Unch_Symbol_poliA.txt")
+Male_Unch_MCS_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Unch_Symbol_poliA.txt")
+Male_Unch_pA <- rbind(Male_Unch_MCN_pA,Male_Unch_MCS_pA)
+
+Fem_Npl_pA$condition <- "Fem_Npl_pA"
+Fem_Smt_pA$condition <- "Fem_Smt_pA"
+Fem_Unch_pA$condition <- "Fem_Unch_pA"
+
+Fem_pA <- rbind(Fem_Npl_pA,Fem_Smt_pA,Fem_Unch_pA)
+
+# 1) Datos limpios + niveles ordenados
+df <- Fem_pA %>%
+  dplyr::filter(!is.na(condition),
+                !is.na(PolyA_length),
+                is.finite(PolyA_length),
+                PolyA_length > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(condition = factor(condition, levels = c("Fem_Smt_pA","Fem_Unch_pA","Fem_Npl_pA")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$condition))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Fem_Smt_pA","Fem_Npl_pA"),
+  c("Fem_Smt_pA","Fem_Unch_pA"),
+  c("Fem_Npl_pA","Fem_Unch_pA"))
+
+ymax <- max(log10(df$PolyA_length), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(condition == g1) %>% dplyr::pull(PolyA_length) %>% log10()
+  x2 <- df %>% dplyr::filter(condition == g2) %>% dplyr::pull(PolyA_length) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(condition) %>%
+  dplyr::summarise(mediana_log10 = median(log10(PolyA_length), na.rm = TRUE), .groups = "drop")
+
+
+violin_plot_Fem_pA <-
+  ggplot(Fem_pA, aes(x = condition, y = log10(PolyA_length), fill = condition)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values=c("Fem_Smt_pA"="#4682B4", "Fem_Npl_pA"="#00B2A9","Fem_Unch_pA"="gray20"))+
+  labs(x = "", y = "log10(PolyA_length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = condition, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+violin_plot_Fem_pA
+
+Male_Npl_pA$condition <- "Male_Npl_pA"
+Male_Smt_pA$condition <- "Male_Smt_pA"
+Male_Unch_pA$condition <- "Male_Unch_pA"
+
+Male_pA <- rbind(Male_Npl_pA,Male_Smt_pA,Male_Unch_pA)
+
+# 1) Datos limpios + niveles ordenados
+df <- Male_pA %>%
+  dplyr::filter(!is.na(condition),
+                !is.na(PolyA_length),
+                is.finite(PolyA_length),
+                PolyA_length > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(condition = factor(condition, levels = c("Male_Smt_pA","Male_Unch_pA","Male_Npl_pA")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$condition))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Male_Smt_pA","Male_Npl_pA"),
+  c("Male_Unch_pA","Male_Npl_pA"),
+  c("Male_Smt_pA","Male_Unch_pA"))
+
+ymax <- max(log10(df$PolyA_length), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(condition == g1) %>% dplyr::pull(PolyA_length) %>% log10()
+  x2 <- df %>% dplyr::filter(condition == g2) %>% dplyr::pull(PolyA_length) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(condition) %>%
+  dplyr::summarise(mediana_log10 = median(log10(PolyA_length), na.rm = TRUE), .groups = "drop")
+
+
+violin_plot_Male_pA <-
+  ggplot(Male_pA, aes(x = condition, y = log10(PolyA_length), fill = condition)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values=c("Male_Smt_pA"="#4682B4", "Male_Npl_pA"="#00B2A9","Male_Unch_pA"="gray20"))+
+  labs(x = "", y = "log10(PolyA_length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = condition, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+
+violin_plot_Fem_pA
+violin_plot_Male_pA
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/violin_plot_Fem_pA.pdf")), width = 7, height = 5)
+print(violin_plot_Fem_pA)
+dev.off()
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/violin_plot_Male_pA.pdf")), width = 7, height = 5)
+print(violin_plot_Male_pA)
+dev.off()
+```
+
+
+
+```{r}
+Fem_Npl_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Npl_Symbol_poliA.txt")
+Fem_Smt_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Smt_Symbol_poliA.txt")
+Male_Npl_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Npl_Symbol_poliA.txt")
+Male_Smt_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Smt_Symbol_poliA.txt")
+
+Fem_Npl_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Npl_Symbol_poliA.txt")
+Fem_Smt_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Smt_Symbol_poliA.txt")
+Male_Npl_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Npl_Symbol_poliA.txt")
+Male_Smt_pA_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Smt_Symbol_poliA.txt")
+
+Fem_Unch_FCN_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCN_1_2_3_Fem_Unch_Symbol_poliA.txt")
+Fem_Unch_FCS_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/FCS_1_2_3_Fem_Unch_Symbol_poliA.txt")
+Fem_Unch_pA <- rbind(Fem_Unch_FCN_pA,Fem_Unch_FCS_pA)
+
+Male_Unch_MCN_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCN_1_2_3_Male_Unch_Symbol_poliA.txt")
+Male_Unch_MCS_pA <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/MCS_1_2_3_Male_Unch_Symbol_poliA.txt")
+Male_Unch_pA <- rbind(Male_Unch_MCN_pA,Male_Unch_MCS_pA)
+
+Fem_Npl_pA$condition <- "Fem_Npl_pA"
+Fem_Smt_pA$condition <- "Fem_Smt_pA"
+Fem_Unch_pA$condition <- "Fem_Unch_pA"
+
+Fem_Npl_pA_2$condition <- "Fem_Npl_pA_2"
+Fem_Smt_pA_2$condition <- "Fem_Smt_pA_2"
+Fem_Unch_pA$condition <- "Fem_Unch_pA"
+
+Fem_pA <- rbind(Fem_Npl_pA,Fem_Npl_pA_2,Fem_Smt_pA,Fem_Smt_pA_2,Fem_Unch_pA)
+
+# 1) Datos limpios + niveles ordenados
+df <- Fem_pA %>%
+  dplyr::filter(!is.na(condition),
+                !is.na(PolyA_length),
+                is.finite(PolyA_length),
+                PolyA_length > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(condition = factor(condition, levels = c("Fem_Smt_pA","Fem_Smt_pA_2","Fem_Unch_pA","Fem_Npl_pA","Fem_Npl_pA_2")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$condition))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Fem_Smt_pA","Fem_Npl_pA"),
+  c("Fem_Smt_pA","Fem_Unch_pA"),
+  c("Fem_Npl_pA","Fem_Unch_pA"),
+  c("Fem_Npl_pA","Fem_Npl_pA_2"),
+  c("Fem_Smt_pA","Fem_Smt_pA_2"),  
+  c("Fem_Smt_pA_2","Fem_Npl_pA_2"),
+  c("Fem_Smt_pA_2","Fem_Unch_pA"),
+  c("Fem_Npl_pA_2","Fem_Unch_pA"))
+
+ymax <- max(log10(df$PolyA_length), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(condition == g1) %>% dplyr::pull(PolyA_length) %>% log10()
+  x2 <- df %>% dplyr::filter(condition == g2) %>% dplyr::pull(PolyA_length) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(condition) %>%
+  dplyr::summarise(mediana_log10 = median(log10(PolyA_length), na.rm = TRUE), .groups = "drop")
+
+
+violin_plot_Fem_pA <-
+  ggplot(Fem_pA, aes(x = condition, y = log10(PolyA_length), fill = condition)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values=c("Fem_Smt_pA"="#4682B4","Fem_Smt_pA_2"="#4682B4", "Fem_Npl_pA"="#00B2A9","Fem_Npl_pA_2"="#00B2A9","Fem_Unch_pA"="gray20"))+
+  labs(x = "", y = "log10(PolyA_length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = condition, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+violin_plot_Fem_pA
+
+Male_Npl_pA$condition  <- "Male_Npl_pA"
+Male_Smt_pA$condition  <- "Male_Smt_pA"
+Male_Unch_pA$condition <- "Male_Unch_pA"
+
+Male_Npl_pA_2$condition <- "Male_Npl_pA_2"
+Male_Smt_pA_2$condition <- "Male_Smt_pA_2"
+Male_Unch_pA$condition  <-  "Male_Unch_pA"
+
+Male_pA <- rbind(Male_Npl_pA,Male_Npl_pA_2,Male_Smt_pA,Male_Smt_pA_2,Male_Unch_pA)
+
+# 1) Datos limpios + niveles ordenados
+df <- Male_pA %>%
+  dplyr::filter(!is.na(condition),
+                !is.na(PolyA_length),
+                is.finite(PolyA_length),
+                PolyA_length > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(condition = factor(condition, levels = c("Male_Smt_pA","Male_Smt_pA_2","Male_Unch_pA","Male_Npl_pA","Male_Npl_pA_2")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$condition))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Male_Smt_pA","Male_Npl_pA"),
+  c("Male_Unch_pA","Male_Npl_pA"),
+  c("Male_Smt_pA","Male_Unch_pA"),
+  c("Male_Npl_pA","Male_Npl_pA_2"),
+  c("Male_Smt_pA","Male_Smt_pA_2"),  
+  c("Male_Smt_pA_2","Male_Npl_pA_2"),
+  c("Male_Smt_pA_2","Male_Unch_pA"),
+  c("Male_Npl_pA_2","Male_Unch_pA"))
+
+ymax <- max(log10(df$PolyA_length), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(condition == g1) %>% dplyr::pull(PolyA_length) %>% log10()
+  x2 <- df %>% dplyr::filter(condition == g2) %>% dplyr::pull(PolyA_length) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(condition) %>%
+  dplyr::summarise(mediana_log10 = median(log10(PolyA_length), na.rm = TRUE), .groups = "drop")
+
+
+violin_plot_Male_pA <-
+  ggplot(Male_pA, aes(x = condition, y = log10(PolyA_length), fill = condition)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values=c("Male_Smt_pA"="#4682B4","Male_Smt_pA_2"="#4682B4", "Male_Npl_pA"="#00B2A9","Male_Npl_pA_2"="#00B2A9","Male_Unch_pA"="gray20"))+
+  labs(x = "", y = "log10(PolyA_length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = condition, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+
+violin_plot_Fem_pA
+violin_plot_Male_pA
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/violin_plot_Fem_pA_complement.pdf")), width = 7, height = 5)
+print(violin_plot_Fem_pA)
+dev.off()
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/violin_plot_Male_pA_complement.pdf")), width = 7, height = 5)
+print(violin_plot_Male_pA)
+dev.off()
+```
+
+```{r}
+Fem_Npl_pA$condition  <- "Fem_Npl_pA"
+Fem_Smt_pA$condition  <- "Fem_Smt_pA"
+Fem_Unch_pA$condition <- "Fem_Unch_pA"
+
+Fem_Npl_pA_2$condition <- "Fem_Npl_pA_2"
+Fem_Smt_pA_2$condition <- "Fem_Smt_pA_2"
+Fem_Unch_pA$condition  <-  "Fem_Unch_pA"
+
+Fem_pA <- rbind(Fem_Npl_pA,Fem_Npl_pA_2,Fem_Smt_pA,Fem_Smt_pA_2,Fem_Unch_pA)
+
+# 1) Definir df con las nuevas condiciones
+df <- Fem_pA %>%
+  dplyr::filter(
+    !is.na(condition),
+    !is.na(PolyA_length),
+    is.finite(PolyA_length),
+    PolyA_length > 0
+  ) %>%
+  dplyr::mutate(
+    condition = factor(
+      condition,
+      levels = c("Fem_Smt_pA","Fem_Smt_pA_2","Fem_Unch_pA",
+                 "Fem_Npl_pA","Fem_Npl_pA_2")
+    )
+  )
+
+# 2) Comparaciones
+comps <- list(
+  c("Fem_Smt_pA","Fem_Npl_pA"),
+  c("Fem_Unch_pA","Fem_Npl_pA"),
+  c("Fem_Smt_pA","Fem_Unch_pA"),
+  c("Fem_Npl_pA","Fem_Npl_pA_2"),
+  c("Fem_Smt_pA","Fem_Smt_pA_2"),  
+  c("Fem_Smt_pA_2","Fem_Npl_pA_2"),
+  c("Fem_Smt_pA_2","Fem_Unch_pA"),
+  c("Fem_Npl_pA_2","Fem_Unch_pA")
+)
+
+# 3) ymax global (en la misma escala que el gráfico: log10)
+ymax <- max(log10(df$PolyA_length), na.rm = TRUE)
+
+# 4) Generar alturas para TODAS las comparaciones
+y_positions <- seq(
+  from = ymax * 1.05,
+  to   = ymax * 1.30,            # deja un margen para el Kruskal arriba
+  length.out = length(comps)
+)
+
+# 5) Tabla de p-values + posiciones
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(condition == g1) %>% dplyr::pull(PolyA_length) %>% log10()
+  x2 <- df %>% dplyr::filter(condition == g2) %>% dplyr::pull(PolyA_length) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = y_positions[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# 6) Medianas por grupo
+med_tbl <- df %>%
+  dplyr::group_by(condition) %>%
+  dplyr::summarise(
+    mediana_log10 = median(log10(PolyA_length), na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# 7) Gráfico
+violin_plot_Fem_pA <-
+  ggplot(df, aes(x = condition, y = log10(PolyA_length), fill = condition)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values = c(
+    "Fem_Smt_pA"   = "#4682B4",
+    "Fem_Smt_pA_2" = "#4682B4",
+    "Fem_Npl_pA"   = "#00B2A9",
+    "Fem_Npl_pA_2" = "#00B2A9",
+    "Fem_Unch_pA"  = "gray20"
+  )) +
+  labs(x = "", y = "log10(PolyA_length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank()
+  ) +
+  # Global no paramétrico
+  stat_compare_means(
+    method = "kruskal.test",
+    label = "p.format",
+    label.y = ymax * 1.35
+  ) +
+  # Pares (Wilcoxon)
+  ggpubr::stat_pvalue_manual(
+    p_df,
+    label = "p.adj.signif",
+    tip.length = 0.01,
+    y.position = "y.position"   # explícito, aunque el default ya es "y.position"
+  ) +
+  # Medianas
+  geom_point(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10),
+    inherit.aes = FALSE, size = 2
+  ) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10,
+        label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE,
+    size = 3,
+    nudge_y = 0.02,
+    min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax * 1.4))
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/violin_plot_Fem_pA_complement.pdf")), width = 7, height = 5)
+print(violin_plot_Fem_pA)
+dev.off()
+```
+
+
+
+```{r}
+Male_Npl_pA$condition  <- "Male_Npl_pA"
+Male_Smt_pA$condition  <- "Male_Smt_pA"
+Male_Unch_pA$condition <- "Male_Unch_pA"
+
+Male_Npl_pA_2$condition <- "Male_Npl_pA_2"
+Male_Smt_pA_2$condition <- "Male_Smt_pA_2"
+Male_Unch_pA$condition  <-  "Male_Unch_pA"
+
+Male_pA <- rbind(Male_Npl_pA,Male_Npl_pA_2,Male_Smt_pA,Male_Smt_pA_2,Male_Unch_pA)
+
+# 1) Definir df con las nuevas condiciones
+df <- Male_pA %>%
+  dplyr::filter(
+    !is.na(condition),
+    !is.na(PolyA_length),
+    is.finite(PolyA_length),
+    PolyA_length > 0
+  ) %>%
+  dplyr::mutate(
+    condition = factor(
+      condition,
+      levels = c("Male_Smt_pA","Male_Smt_pA_2","Male_Unch_pA",
+                 "Male_Npl_pA","Male_Npl_pA_2")
+    )
+  )
+
+# 2) Comparaciones
+comps <- list(
+  c("Male_Smt_pA","Male_Npl_pA"),
+  c("Male_Unch_pA","Male_Npl_pA"),
+  c("Male_Smt_pA","Male_Unch_pA"),
+  c("Male_Npl_pA","Male_Npl_pA_2"),
+  c("Male_Smt_pA","Male_Smt_pA_2"),  
+  c("Male_Smt_pA_2","Male_Npl_pA_2"),
+  c("Male_Smt_pA_2","Male_Unch_pA"),
+  c("Male_Npl_pA_2","Male_Unch_pA")
+)
+
+# 3) ymax global (en la misma escala que el gráfico: log10)
+ymax <- max(log10(df$PolyA_length), na.rm = TRUE)
+
+# 4) Generar alturas para TODAS las comparaciones
+y_positions <- seq(
+  from = ymax * 1.05,
+  to   = ymax * 1.30,            # deja un margen para el Kruskal arriba
+  length.out = length(comps)
+)
+
+# 5) Tabla de p-values + posiciones
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(condition == g1) %>% dplyr::pull(PolyA_length) %>% log10()
+  x2 <- df %>% dplyr::filter(condition == g2) %>% dplyr::pull(PolyA_length) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = y_positions[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# 6) Medianas por grupo
+med_tbl <- df %>%
+  dplyr::group_by(condition) %>%
+  dplyr::summarise(
+    mediana_log10 = median(log10(PolyA_length), na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# 7) Gráfico
+violin_plot_Male_pA <-
+  ggplot(df, aes(x = condition, y = log10(PolyA_length), fill = condition)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values = c(
+    "Male_Smt_pA"   = "#4682B4",
+    "Male_Smt_pA_2" = "#4682B4",
+    "Male_Npl_pA"   = "#00B2A9",
+    "Male_Npl_pA_2" = "#00B2A9",
+    "Male_Unch_pA"  = "gray20"
+  )) +
+  labs(x = "", y = "log10(PolyA_length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank()
+  ) +
+  # Global no paramétrico
+  stat_compare_means(
+    method = "kruskal.test",
+    label = "p.format",
+    label.y = ymax * 1.35
+  ) +
+  # Pares (Wilcoxon)
+  ggpubr::stat_pvalue_manual(
+    p_df,
+    label = "p.adj.signif",
+    tip.length = 0.01,
+    y.position = "y.position"   # explícito, aunque el default ya es "y.position"
+  ) +
+  # Medianas
+  geom_point(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10),
+    inherit.aes = FALSE, size = 2
+  ) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = condition, y = mediana_log10,
+        label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE,
+    size = 3,
+    nudge_y = 0.02,
+    min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax * 1.4))
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/polialength/violin_plot_Male_pA_complement.pdf")), width = 7, height = 5)
+print(violin_plot_Male_pA)
+dev.off()
+```

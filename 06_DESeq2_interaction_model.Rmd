@@ -1,0 +1,413 @@
+---
+title: "06_DESeq2_interaction_model"
+output: html_document
+author: "JPS"
+---
+
+```{r DESEQ2 INTERACTION MODEL EVALUATION}
+library(dplyr)
+library(tidyr)
+
+a <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt")
+b <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt")
+
+c<- merge(a,b,by.x="TXNAME",by.y="TXNAME",all=T)
+d <- c %>% mutate(TXNAME=coalesce(Txn_name.x,Txn_name.y,TXNAME))
+d <- d %>% dplyr::select(TXNAME,`1_FCS_aln_3_sort`,`2_FCS_aln_3_sort`,`3_FCS_aln_3_sort`,`1_FCN_aln_3_sort`,`2_FCN_aln_3_sort`,`3_FCN_aln_3_sort`,`1_MCS_aln_3_sort`,`2_MCS_aln_3_sort`,`3_MCS_aln_3_sort`,`1_MCN_aln_3_sort`,`2_MCN_aln_3_sort`,`2_MCN_aln_3_sort`,`3_MCN_aln_3_sort`)
+d <- d %>% distinct(TXNAME, .keep_all = T) %>% distinct(TXNAME, .keep_all = T)
+colnames(d) <-  c("isoform_id", 
+                             "1_FCS", "2_FCS", "3_FCS", 
+                             "1_FCN", "2_FCN", "3_FCN", 
+                             "1_MCS", "2_MCS", "3_MCS", 
+                             "1_MCN", "2_MCN", "3_MCN")
+mtx <- d
+
+# 2. Preparar la matriz de cuentas para IsoformSwitchAnalyzeR
+# La primera columna DEBE ser el ID del transcrito (TXNAME)
+# El resto deben ser solo las muestras (eliminamos GENEID para que no se trate como muestra)
+isoform_counts <- mtx[, c("isoform_id", 
+                             "1_FCS", "2_FCS", "3_FCS", 
+                             "1_FCN", "2_FCN", "3_FCN", 
+                             "1_MCS", "2_MCS", "3_MCS", 
+                             "1_MCN", "2_MCN", "3_MCN")]
+
+isoform_counts <- as.data.frame(isoform_counts)
+isoform_counts[, -1] <- lapply(isoform_counts[, -1], function(x) as.numeric(as.character(x)))
+
+
+keep <- rowSums(isoform_counts >= 20) >= 3
+isoform_counts_filt <- isoform_counts[keep, ]
+
+
+# Creamos el dataframe base
+metadata <- data.frame(sample_id = sample_ids) %>%
+  mutate(
+    # Extraemos el Sexo (F o M)
+    sexo = case_when(
+      grepl("_FC", sample_id) ~ "Female",
+      grepl("_MC", sample_id) ~ "Male"
+    ),
+    # Extraemos el Estrato (Soma o Neuropila)
+    estrato = case_when(
+      grepl("S$", sample_id) ~ "Soma",
+      grepl("N$", sample_id) ~ "Neuropila"
+    )
+  ) %>%
+  # Convertimos a factor (crucial para DESeq2)
+  mutate(sexo = as.factor(sexo),
+         estrato = as.factor(estrato))
+
+print(metadata)
+
+isoform_counts_filt
+
+ann <-  fread("/home/administrador/Escritorio/JPS/reference/table_gene_name_txn_id_and_type.txt")
+norm_counts_annotated <- merge(isoform_counts_filt, ann, by.x = "isoform_id", by.y = "Txn_id", all.x = TRUE)
+df <- norm_counts_annotated %>%
+  mutate(Txn_name = coalesce(Txn_name, isoform_id))
+df <- df %>% dplyr::select(-Type,-Symbol,-ID,-isoform_id)
+df <- df %>%
+  relocate(last_col(), .before = 1)
+
+# Supongamos que tu tabla se llama 'datos_crudos'
+# 1. Aseguramos que sea un data.frame (necesario para asignar rownames)
+matriz_counts <- as.data.frame(isoform_counts_filt) 
+
+# 2. Asignamos la primera columna como nombres de fila
+matriz_counts <- matriz_counts %>% distinct(isoform_id, .keep_all = TRUE) %>% filter(isoform_id!="")
+ 
+rownames(matriz_counts) <- matriz_counts[,1]
+
+# 3. Eliminamos la primera columna para que solo queden números
+matriz_counts <- matriz_counts[,-1]
+
+# 1. Redondeamos los conteos para que sean números enteros
+matriz_counts_clean <- round(matriz_counts)
+
+# 2. Verificamos que las columnas de la matriz coincidan con las filas de los metadatos
+# Esto es vital: el orden debe ser idéntico
+
+all(colnames(matriz_counts_clean) == metadata$sample_id)
+
+# Re-nivelamos para que "Male" y "Soma" sean la base
+metadata$sexo <- relevel(as.factor(metadata$sexo), ref = "Male")
+metadata$estrato <- relevel(as.factor(metadata$estrato), ref = "Soma")
+
+
+# Ejemplo teórico de cómo se vería la llamada a DESeq2
+ library(DESeq2)
+dds <- DESeqDataSetFromMatrix(countData = matriz_counts_clean,
+                               colData = metadata,
+                               design = ~ sexo + estrato + sexo:estrato)
+dds <- DESeq(dds)
+
+# Primero transformamos los datos para estabilizar la varianza
+vsd <- vst(dds, blind = FALSE)
+
+# Extraemos los datos del PCA
+pcaData <- plotPCA(vsd, intgroup = c("sexo", "estrato"), returnData = TRUE)
+percentVar <- round(100 * attr(pcaData, "percentVar"))
+
+# Graficamos con ggplot2
+library(ggplot2)
+
+p_pca<- ggplot(pcaData, aes(PC1, PC2, color = estrato, shape = sexo)) +
+        geom_point(size = 3) +
+        xlab(paste0("PC1: ", percentVar[1], "% variance")) +
+        ylab(paste0("PC2: ", percentVar[2], "% variance")) + 
+        coord_fixed() +
+        theme_minimal() +
+        labs(title = "PCA: Agrupamiento de muestras")
+
+# Exportar PCA
+pdf("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/PCA_plot.pdf", width = 4, height = 4)
+print(p_pca) 
+dev.off()
+
+ # Primero, veamos los nombres exactos de los resultados que calculó DESeq2
+resultsNames(dds)
+
+# El nombre debería ser algo como "sexoMale.estratoNeuropila" 
+# (o similar, dependiendo de tus niveles de referencia)
+
+res_interaccion <- results(dds, name = "sexoFemale.estratoNeuropila")
+
+library(dplyr)
+
+genes_interaccion_sig <- as.data.frame(res_interaccion) %>%
+  # Creamos una columna con el ID (que estaba en los rownames)
+  mutate(isoform_id = rownames(.)) %>%
+  # Filtramos por significancia (p-ajustado < 0.05)
+  filter(padj < 0.05) %>%
+  # Ordenamos por la fuerza de la interacción
+  arrange(desc(abs(log2FoldChange)))
+
+# Guardamos la lista en un CSV para tu reporte
+write.csv(genes_interaccion_sig, "genes_interaccion_sexo_estrato.csv")
+```
+
+```{r # LRT interaction candidates}
+dds_lrt <- DESeq(dds, test = "LRT", reduced = ~ sexo + estrato)
+res_lrt <- results(dds_lrt)
+res_lrt_2 <- as.data.frame(res_lrt)
+res_lrt_2 <- res_lrt_2 %>% filter(padj<0.05)
+
+fwrite(res_lrt_2,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/res_rlt_comparisons_FMNS_cbind.txt",row.names = T)
+fwrite(genes_interaccion_sig,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/results_wald_comparisons_FMNS_cbind.txt",row.names = T)
+```
+
+```{r # LRT interaction candidates list}
+Gene	GO ID	GO Term	GO Aspect
+Adarb1	GO:0001511	RNA-adenosine deaminase activity	Molecular Function
+Dgkb	GO:0004143	diacylglycerol kinase activity	Molecular Function
+Dlg2	GO:0005911	cell-cell junction	Cellular Component
+Ranbp6	GO:0005643	nuclear pore	Cellular Component
+Gpr158	GO:0005021	G protein-coupled receptor activity	Molecular Function
+Grm2	GO:0007196	G protein-coupled receptor signaling pathway	Biological Process
+Hsph1	GO:0006457	protein folding	Biological Process
+Ilk	GO:0005159	IGF-1 receptor binding	Molecular Function
+Lingo2	GO:0007155	cell adhesion	Biological Process
+New_BambuTx_1317	N/A	Transcrito novedoso (sin anotar)	N/A
+New_BambuTx_2964	N/A	Transcrito novedoso (sin anotar)	N/A
+Pex5l	GO:0005777	peroxisome	Cellular Component
+Rnf14	GO:0004842	ubiquitin-protein transferase activity	Molecular Function
+Rpl37	GO:0003735	structural constituent of ribosome	Molecular Function
+Srgn	GO:0005576	extracellular region	Cellular Component
+Sri	GO:0005509	calcium ion binding	Molecular Function
+Thrb	GO:0003707	steroid hormone receptor activity	Molecular Function
+Tmco3	GO:0005273	monovalent cation:proton antiporter activity	Molecular Function
+Trim2	GO:0004842	ubiquitin-protein transferase activity	Molecular Function
+```
+
+```{r #INTERACTION GENES} 
+
+generate_txn_heatmaps_vertical <- function(
+  all_comparison = fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/txn_DE_all_comparisons.txt"),
+  query_genes,
+  output_dir,
+  selected_comparisons,
+  pdf_width,
+  pdf_height,
+  lfc_range = c(-2, 2)
+) {
+  library(data.table)
+  library(tidyverse)
+  library(ComplexHeatmap)
+  library(circlize)
+  library(RColorBrewer)
+  library(grid)
+
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+
+  # Filtra comparaciones si se entrega un subconjunto
+  if (!is.null(selected_comparisons)) {
+    all_comparison <- all_comparison %>% filter(Comparison %in% selected_comparisons)
+  }
+
+  # Filtrar y preparar tabla (mismo que en tu función)
+  all_comparison_filt <- all_comparison %>%
+    filter(Symbol %in% query_genes$Gene) %>%
+    group_by(Symbol, Txn_name, Comparison) %>%
+    summarize(log2FoldChange = mean(log2FoldChange),
+              padj = mean(padj),
+              .groups = "drop") %>%
+    mutate(FC = 2^log2FoldChange)
+
+  # Información de grupo (Sex / condición) por comparación
+  comp_sex_df <- all_comparison %>%
+    dplyr::select(Comparison, Sex) %>%
+    distinct()
+
+  # Matrices "verticales": filas = Txn_name, columnas = Comparison
+  heatmap_matrix <- all_comparison_filt %>%
+    dplyr::select(Txn_name, Comparison, log2FoldChange) %>%
+    pivot_wider(names_from = Comparison, values_from = log2FoldChange) %>%
+    column_to_rownames("Txn_name") %>%
+    as.matrix()
+
+  heatmap_matrix[is.na(heatmap_matrix)] <- 0
+  heatmap_matrix <- pmax(pmin(heatmap_matrix, lfc_range[2]), lfc_range[1])
+
+  padj_matrix <- all_comparison_filt %>%
+    dplyr::select(Txn_name, Comparison, padj) %>%
+    pivot_wider(names_from = Comparison, values_from = padj) %>%
+    column_to_rownames("Txn_name") %>%
+    as.matrix()
+
+  # Orden de columnas (comparisons) por grupo y número
+  col_info <- data.frame(
+    colname = colnames(heatmap_matrix),
+    stringsAsFactors = FALSE
+  ) %>%
+    left_join(comp_sex_df, by = c("colname" = "Comparison")) %>%
+    mutate(
+      group = factor(Sex,
+                     levels = c("Female", "Male", "Control_Smt", "Control_Npl")),
+      comparison_number = as.numeric(str_extract(colname, "(?<=_)[0-9]+"))
+    ) %>%
+    arrange(group, comparison_number) %>%
+    dplyr::select(colname, group)
+
+  # Reordenamos columnas de la matriz según esta info
+  heatmap_matrix <- heatmap_matrix[, col_info$colname, drop = FALSE]
+  padj_matrix    <- padj_matrix[, col_info$colname, drop = FALSE]
+
+  # Paleta de colores para sub_term
+  unique_subterm <- unique(query_genes$sub_term)
+  all_colors <- c(brewer.pal(9, "Set1"),
+                  brewer.pal(8, "Dark2"),
+                  brewer.pal(8, "Set2"))
+  subterm_colors <- setNames(rep(all_colors, length.out = length(unique_subterm)),
+                             unique_subterm)
+
+  sex_colors <- c(
+    "Female"      = "#9867c5",
+    "Male"        = "#1f78b4",
+    "Control_Smt" = "#A4E899",
+    "Stress_Npl"  = "#EEE135"
+  )
+
+  # Agrupación por Symbol (para split de filas)
+  row_groups_all <- all_comparison_filt %>%
+    distinct(Txn_name, Symbol) %>%
+    deframe() %>%
+    factor()
+
+  # Loop por categoría funcional
+  for (cat in unique(query_genes$Term)) {
+
+    genes_in_cat <- query_genes$Gene[query_genes$Term == cat]
+
+    txns_in_cat <- all_comparison_filt %>%
+      filter(Symbol %in% genes_in_cat) %>%
+      pull(Txn_name) %>%
+      unique() %>%
+      intersect(rownames(heatmap_matrix))
+
+    if (length(txns_in_cat) == 0) next
+
+    # Tabla sub_term para esos transcritos
+    table_for_sub <- all_comparison_filt %>%
+      filter(Txn_name %in% txns_in_cat) %>%
+      left_join(query_genes, by = c("Symbol" = "Gene")) %>%
+      distinct(Txn_name, sub_term)
+
+    sub_vector <- factor(table_for_sub$sub_term)
+    names(sub_vector) <- table_for_sub$Txn_name
+
+    # Orden alfabético de transcritos
+    ordered_txns <- sort(txns_in_cat)
+    ordered_txns <- intersect(ordered_txns, names(sub_vector))
+
+    if (length(ordered_txns) == 0) next
+
+    # Submatrices para estos transcritos
+    sub_heatmap_matrix <- heatmap_matrix[ordered_txns, , drop = FALSE]
+    sub_padj_matrix    <- padj_matrix[ordered_txns, , drop = FALSE]
+
+    # Grupos de filas (por Symbol)
+    row_groups <- row_groups_all[ordered_txns]
+
+    # Anotación lateral (sub_term) para filas
+    row_annot <- rowAnnotation(
+      df = data.frame(sub_term = sub_vector[ordered_txns]),
+      col = list(sub_term = subterm_colors),
+      annotation_name_side = "top",
+      show_annotation_name = TRUE
+    )
+
+    # Función para dibujar el punto (padj < 0.05)
+    dot_fun <- function(j, i, x, y, width, height, fill) {
+      if (!is.na(sub_padj_matrix[i, j]) && sub_padj_matrix[i, j] < 0.05) {
+        grid.points(
+          x = x, y = y,
+          pch = 21,
+          gp = gpar(fill = "white", col = "black"),
+          size = unit(1.5, "mm")
+        )
+      }
+    }
+
+    ht <- Heatmap(
+      sub_heatmap_matrix,
+      name = "log2FC",
+      col = colorRamp2(c(lfc_range[1], 0, lfc_range[2]),
+                       c("blue", "white", "red")),
+      cluster_rows = FALSE,
+      cluster_columns = FALSE,
+      show_row_names = TRUE,
+      show_column_names = TRUE,
+      column_names_rot = 45,
+      row_names_gp = gpar(fontsize = 6),
+      column_names_gp = gpar(fontsize = 6),
+      row_split = row_groups,
+      row_gap = unit(0.5, "mm"),
+      column_split = col_info$group,
+      column_gap = unit(0, "mm"),
+      column_title = cat,
+      left_annotation = row_annot,
+      cell_fun = dot_fun,
+      row_title_gp = gpar(fontsize = 6),
+      column_title_gp = gpar(fontsize = 6, fontface = "bold")
+    )
+
+    pdf(file.path(output_dir, paste0("heatmap_vertical_", cat, ".pdf")),
+        width = pdf_width, height = pdf_height)
+    draw(ht, heatmap_legend_side = "right",
+         annotation_legend_side = "right")
+    dev.off()
+  }
+}
+
+
+generate_txn_heatmaps_vertical(
+  query_genes = fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/interaction_lrt_genes.txt"),
+  selected_comparisons = NULL,
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/heatmaps_interaction_genes",
+  pdf_width=3,
+  pdf_height=5,
+  lfc_range = c(-2, 2)
+)
+
+```
+
+```{r #INTERACTION GENES DOT AND LINES PLOTS}
+library(ggplot2)
+library(dplyr)
+
+# 1. Extraer los conteos normalizados (asegúrate de que dds esté calculado)
+# Usamos dds para obtener la dispersión corregida
+counts_norm <- counts(dds, normalized = TRUE)
+
+# 2. Función para preparar los datos de un gen/isoforma específica
+preparar_perfil <- function(dds, id_isoforma) {
+  df <- plotCounts(dds, gene = id_isoforma, intgroup = c("sexo", "estrato"), returnData = TRUE)
+  df$isoforma <- id_isoforma
+  return(df)
+}
+
+# 3. Seleccionamos tus candidatos estrella de los Paneles A y B
+candidatos <- c("Adarb1-201","Adarb1-202", "Dlg2-206","Hsph1-201","Hsph1-204", "Ank2-204","Ank2-206","Clta-202","Clta-204","Gprasp1-207","Plec-201","Plec-204","Ubl3-201","Ubl3-202")
+df_plot <- do.call(rbind, lapply(candidatos, function(x) preparar_perfil(dds, x)))
+
+# 4. Generar el gráfico de perfiles (Interaction Plot)
+norm_count_plots<- ggplot(df_plot, aes(x = estrato, y = count, color = sexo, group = sexo)) +
+  # Puntos individuales para ver la dispersión de las réplicas
+  geom_point(alpha = 0.5, position = position_jitter(width = 0.1)) +
+  # Línea que conecta las medias para visualizar la interacción
+  stat_summary(fun = mean, geom = "line", size = 1) +
+  stat_summary(fun = mean, geom = "point", size = 2) +
+  facet_wrap(~ isoforma, scales = "free_y") +
+  scale_color_manual(values = c("Female" = "#E74C3C", "Male" = "#3498DB")) +
+  theme_minimal() +
+  labs(title = "Perfiles de Expresión: Dimorfismo en el Transporte",
+       subtitle = "La falta de paralelismo indica interacción Sexo:Estrato",
+       y = "Normalized counts",
+       x = "CA1 layer") +
+  theme(strip.text = element_text(face = "bold", size = 12))
+
+pdf("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/norm_count_isoforms_plot.pdf", width = 7, height = 6)
+print(norm_count_plots) 
+dev.off()
+
+```

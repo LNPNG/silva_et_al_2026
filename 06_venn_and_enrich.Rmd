@@ -1,0 +1,692 @@
+---
+title: "Untitled"
+output: html_document
+date: "2025-11-14"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+Fem_DE <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated_with_new_bambu_id.txt")
+Male_DE <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated_with_new_bambu_id.txt")
+
+Fem_Npl <- Fem_DE %>% filter(Regulation=="Up") %>%
+                   mutate(Txn_name_2=if_else(Txn_name == "" | is.na(Txn_name), rn, Txn_name)) %>%
+                   mutate(comparison="Fem")
+
+Fem_Smt <- Fem_DE %>% filter(Regulation=="Down") %>%
+                   mutate(Txn_name_2=if_else(Txn_name == "" | is.na(Txn_name), rn, Txn_name)) %>%
+                   mutate(comparison="Fem")
+
+Male_Npl <- Male_DE %>% filter(Regulation=="Up") %>%
+                   mutate(Txn_name_2=if_else(Txn_name == "" | is.na(Txn_name), rn, Txn_name)) %>%
+                   mutate(comparison="Male")
+
+Male_Smt <- Male_DE %>% filter(Regulation=="Down") %>%
+                   mutate(Txn_name_2=if_else(Txn_name == "" | is.na(Txn_name), rn, Txn_name)) %>%
+                   mutate(comparison="Male")
+
+all_comparison <- rbind(Fem_Npl,Fem_Smt,Male_Npl,Male_Smt)
+```
+
+```{r}
+all_comparison_2 <- all_comparison %>%
+                    dplyr::select(comparison,Txn_name_2,Regulation) %>%
+                    mutate(comp_reg=paste0(comparison,"_",Regulation)) %>%
+                    mutate(across(everything(), ~na_if(.x, ""))) %>%
+                    drop_na()  # Remove rows with any NA
+
+upset_df <- all_comparison_2 %>%
+              mutate(present = 1) %>%
+              pivot_wider(names_from = comp_reg, values_from = present, values_fill = 0)
+
+colnames(upset_df)
+```
+
+```{r}
+process_venn_overlap <- function(data, 
+                                 cols, 
+                                 output_prefix = "comparison", 
+                                 gene_col = "Txn_name_2", 
+                                 output_dir = ".", 
+                                 only_pairs = FALSE,
+                                 color_scale) {
+  library(tidyverse)
+  library(ComplexUpset)
+  library(VennDiagram)
+  library(grid)
+  library(ggVennDiagram)
+  library(ggplot2)
+
+  n_sets <- length(cols)
+  if (n_sets < 2 || n_sets > 4) stop("Esta función admite entre 2 y 4 comparaciones.")
+
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+  # Extraer listas por grupo
+  selected_data <- data %>%
+    dplyr::select(all_of(c(gene_col, cols)))
+
+  gene_lists <- lapply(cols, function(col) {
+    selected_data %>%
+      filter(!!sym(col) == 1) %>%
+      pull(!!sym(gene_col)) %>%
+      unique()
+  })
+  names(gene_lists) <- cols
+
+  if (all(sapply(gene_lists, length) == 0)) {
+    message("Todos los sets están vacíos. No se generará el gráfico.")
+    return(invisible(NULL))
+  }
+
+  # -------------------------------------
+  # 2. Diagrama ggVennDiagram
+  # -------------------------------------
+  
+  if (n_sets >= 2 && n_sets <= 4) {
+    ggvenn_file_pdf <- file.path(output_dir, paste0(output_prefix, "_ggvenn.pdf"))
+    ggvenn_file_png <- file.path(output_dir, paste0(output_prefix, "_ggvenn.png"))
+
+    venn_plot <- ggVennDiagram(
+      gene_lists,
+      label_alpha = 0,
+      label = "both",
+      label_percent_digit = 2
+    ) +
+      scale_fill_gradient(low = "white", high = color_scale) +
+      theme_void()
+
+    ggsave(ggvenn_file_pdf, venn_plot, width = 7, height = 6)
+    ggsave(ggvenn_file_png, venn_plot, width = 7, height = 6, dpi = 300)
+  }
+
+  # -------------------------------------
+  # 4. Exportar tabla wide .csv
+  # -------------------------------------
+  max_len <- max(sapply(gene_lists, length))
+  columns_filled <- lapply(gene_lists, function(vec) {
+    c(vec, rep(NA, max_len - length(vec)))
+  })
+  result_table <- as_tibble(columns_filled)
+  names(result_table) <- cols
+  write_csv(result_table, file.path(output_dir, paste0(output_prefix, "_genes_wide.csv")))
+
+  # -------------------------------------
+  # 5. Exportar subconjuntos .txt y resumen
+  # -------------------------------------
+  all_combos <- unlist(lapply(1:n_sets, function(k) combn(cols, k, simplify = FALSE)), recursive = FALSE)
+  summary_table <- tibble()
+
+  for (combo in all_combos) {
+    present_sets <- combo
+    absent_sets <- setdiff(cols, combo)
+
+    intersect_present <- Reduce(intersect, gene_lists[present_sets])
+    final_genes <- if (length(absent_sets) > 0) {
+      setdiff(intersect_present, Reduce(union, gene_lists[absent_sets]))
+    } else {
+      intersect_present
+    }
+
+    name_suffix <- paste(combo, collapse = "_")
+    if (length(combo) == 1) {
+      file_name <- paste0(name_suffix, "_only.txt")
+      group_name <- paste0(name_suffix, "_only")
+    } else {
+      file_name <- paste0(name_suffix, "_shared.txt")
+      group_name <- paste0(name_suffix, "_shared")
+    }
+
+    write_lines(final_genes, file.path(output_dir, paste0(output_prefix, "_", file_name)))
+    summary_table <- bind_rows(summary_table, tibble(Grupo = group_name, N_genes = length(final_genes)))
+  }
+
+  write_csv(summary_table, file.path(output_dir, paste0(output_prefix, "_counts_summary.csv")))
+
+  invisible(result_table)
+}
+```
+
+```{r}
+process_venn_overlap(
+  data = upset_df,
+  cols = c("Fem_Down","Male_Down","Fem_Up","Male_Up"),
+  gene_col = "Txn_name_2",
+  output_prefix = "venn_txns_new_ids",
+  color_scale="#4682B4",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/",
+  only_pairs = FALSE  # Cambiar a FALSE para ver todas las combinaciones
+)
+```
+```{r}
+Fem_Npl<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Fem_Up_only.txt",header = F)
+
+Fem_Npl <- Fem_Npl %>% mutate(V1=str_replace(V1,"-.*",""))
+
+```
+
+```{r}
+run_enrichment_analysis_tx <- function(
+  transcripts_file,
+  background_file,
+  output_dir,
+  list_enrich,
+  top_n = 20,
+  distinct_genes = TRUE,
+  reg_labels,
+  db
+) {
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+  library(tidyverse)
+  library(enrichR)
+  library(viridis)
+  library(forcats)
+  library(ggrepel)
+
+  transcripts_df <- fread(transcripts_file,header = F) %>% mutate(V1=str_replace(V1,"-.*",""))
+  bkg_df <- read_tsv(background_file, col_names = "x")
+    
+  
+    enrichr_all<- enrichr(transcripts_df$V1, databases = db, background = bkg_df$x)[[1]]
+    
+    enrichr_all$Hits <- sapply(enrichr_all$Genes, function(x) {
+      if (is.na(x) || trimws(x) == "") return(0)
+      length(unlist(strsplit(x, ";|,")))
+    })
+    
+    enrichr_all <- enrichr_all %>%
+      mutate(TopGenes = str_split(Genes, "[;,]")) %>%
+      mutate(Label = sapply(TopGenes, function(x) paste(head(x, 4), collapse = ", ")))
+
+    db_output_dir <- file.path(output_dir, gsub(" ", "_", db))
+    dir.create(db_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+    write_tsv(enrichr_all, file.path(db_output_dir, "enrichment_all_txn.tsv"))
+
+    max_hits <- max(enrichr_all$Hits, na.rm = TRUE)
+    
+    enrichr_all <- enrichr_all %>% filter(!is.na(Term)) %>% slice_head(n = top_n)    
+    
+    bubble <- enrichr_all %>%
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Combined.Score, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+                       size = 1.5, segment.color = NA, box.padding = 0.2,
+                       max.overlaps = Inf, nudge_y = 0.5) +
+      scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+    ggsave(file.path(db_output_dir, "bubble_plot_txn.pdf"), bubble, width = 9, height = 4)
+  }
+```
+
+```{r}
+analisis_txn_lista <- list(
+  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Fem_Up_only.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_F_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Fem_Npl_20",
+    db = c("GO_Biological_Process_2025")
+  ),
+    list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Fem_Down_only.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_F_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Fem_Smt_20",
+    db = c("GO_Biological_Process_2025")
+  ),  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Male_Up_only.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_M_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Male_Npl_20",
+    db = c("GO_Biological_Process_2025")
+  ),  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Male_Down_only.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_M_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Male_Smt_20",
+    db = c("GO_Biological_Process_2025")
+  ),  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Fem_Up_Male_Up_shared.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_M_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Female_Male_Npl_shared_20",
+    db = c("GO_Biological_Process_2025")
+  ),  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Fem_Down_Male_Down_shared.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_M_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Female_Male_Smt_shared_20",
+    db = c("GO_Biological_Process_2025")
+  ))
+
+# analisis_txn_lista <- list(
+#   list(
+#     transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_Fem_Down_only.txt",
+#     background_file = "/media/administrator/Storage_1/JPS_2/automated/09_F_txn_diff_exp/03_Ctrl_Npl_vs_Smt/03_Ctrl_Npl_vs_Smt_background_txn_list.txt",
+#     output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Fem_Smt",
+#     db = c("GO_Biological_Process_2025")
+#   ))
+
+for (params in analisis_txn_lista) {
+  do.call(run_enrichment_analysis_tx, params)
+}
+```
+
+```{r}
+dir.create("/media/administrator/Storage_1/JPS_2/")
+
+Fem_Npl <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Fem_Npl/GO_Biological_Process_2025/enrichment_all_txn.tsv")
+Fem_Smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Fem_Smt/GO_Biological_Process_2025/enrichment_all_txn.tsv")
+Male_Npl <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Male_Npl/GO_Biological_Process_2025/enrichment_all_txn.tsv")
+Male_Smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Male_Smt/GO_Biological_Process_2025/enrichment_all_txn.tsv")
+
+Fem_Mal_Npl <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Female_Male_Npl_shared/GO_Biological_Process_2025/enrichment_all_txn.tsv")
+Fem_Mal_Smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_Female_Male_Smt_shared/GO_Biological_Process_2025/enrichment_all_txn.tsv")
+
+Fem_Npl$Comparison <- "Fem_Npl"
+Fem_Smt$Comparison <- "Fem_Smt"
+
+Male_Npl$Comparison <- "Male_Npl"
+Male_Smt$Comparison <- "Male_Smt"
+
+Fem_Mal_Npl$Comparison <- "Female_Male_Npl_shared"
+Fem_Mal_Smt$Comparison <- "Female_Male_Smt_shared"
+
+all_enrich_cps <- rbind(Fem_Smt,Fem_Mal_Smt,Male_Smt,Fem_Npl,Fem_Mal_Npl,Male_Npl)
+
+all_enrich_cps$Comparison <- factor(all_enrich_cps$Comparison, levels = c("Fem_Smt","Female_Male_Smt_shared","Male_Smt","Fem_Npl","Female_Male_Npl_shared","Male_Npl"))
+
+all_enrich_cps <- all_enrich_cps %>% filter(P.value<0.05)
+
+all_enrich_cps$Hits <- sapply(all_enrich_cps$Genes, function(x) {
+      if (is.na(x) || trimws(x) == "") return(0)
+      length(unlist(strsplit(x, ";|,")))
+    })
+
+all_enrich_cps <- all_enrich_cps %>%
+      mutate(TopGenes = str_split(Genes, "[;,]")) %>%
+      mutate(Label = sapply(TopGenes, function(x) paste(head(x, 3), collapse = ", ")))
+
+    max_hits <- max(all_enrich_cps$Hits, na.rm = TRUE)
+
+
+    bubble <- all_enrich_cps %>%
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Comparison, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      #geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+      #                 size = 1, segment.color = NA, box.padding = 0.2,
+      #                 max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Comparison) +
+      #scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+all_enrich_cps_export <- all_enrich_cps %>%
+  mutate(TopGenes = sapply(TopGenes, function(x) paste(x, collapse = ", ")))
+sapply(all_enrich_cps_export, class)
+
+fwrite(all_enrich_cps_export,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot.txt")
+ggsave(file.path("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot.pdf"), bubble, width = 12, height = 40)
+
+library(tidyverse)
+
+# 1. Top 20 términos más significativos a nivel global
+top_terms <- all_enrich_cps %>%
+  filter(!is.na(Adjusted.P.value)) %>%
+  arrange(Adjusted.P.value) %>%
+  distinct(Term, .keep_all = TRUE) %>%
+  slice_head(n = 30) %>%
+  pull(Term)
+
+# 2. Filtrar solo esos términos
+enrich_top <- all_enrich_cps %>%
+  filter(Term %in% top_terms)
+
+# 3. Expandir para que todos los términos estén en todas las comparaciones
+all_terms_full <- expand.grid(
+  Term = top_terms,
+  Comparison = unique(enrich_top$Comparison),
+  stringsAsFactors = FALSE
+)
+
+# 4. Unir con los datos verdaderos
+enrich_expanded <- all_terms_full %>%
+  left_join(enrich_top, by = c("Term", "Comparison"))
+
+# 5. Opcional: manejar NA para Hits y Combined.Score si se desea mostrar punto vacío o no mostrarlo
+enrich_expanded <- enrich_expanded %>%
+  mutate(
+    Hits = replace_na(Hits, 0),
+    Combined.Score = replace_na(Combined.Score, 0),
+    Adjusted.P.value = replace_na(Adjusted.P.value, 1)  # se verá como -log10(1) = 0
+  )
+
+    bubble <- enrich_expanded %>% 
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Comparison, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+                       size = 1, segment.color = NA, box.padding = 0.2,
+                       max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Comparison) +
+      #scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+enrich_expanded_export <- enrich_expanded %>%
+  mutate(TopGenes = sapply(TopGenes, function(x) paste(x, collapse = ", ")))
+
+fwrite(enrich_expanded_export,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_top10_adjp.txt")
+ggsave(file.path("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_top10_adjp.pdf"), bubble, width = 13, height = 5)
+```
+
+```{r}
+all_enrich_cps <- rbind(Fem_Npl,Fem_Mal_Npl,Male_Npl)
+
+all_enrich_cps$Comparison <- factor(all_enrich_cps$Comparison, levels = c("Fem_Npl","Female_Male_Npl_shared","Male_Npl"))
+
+all_enrich_cps <- all_enrich_cps %>% filter(P.value<0.05)
+
+all_enrich_cps$Hits <- sapply(all_enrich_cps$Genes, function(x) {
+      if (is.na(x) || trimws(x) == "") return(0)
+      length(unlist(strsplit(x, ";|,")))
+    })
+
+all_enrich_cps <- all_enrich_cps %>%
+      mutate(TopGenes = str_split(Genes, "[;,]")) %>%
+      mutate(Label = sapply(TopGenes, function(x) paste(head(x, 3), collapse = ", ")))
+
+    max_hits <- max(all_enrich_cps$Hits, na.rm = TRUE)
+
+
+    bubble <- all_enrich_cps %>%
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Comparison, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      #geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+      #                 size = 1, segment.color = NA, box.padding = 0.2,
+      #                 max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Comparison) +
+      #scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+all_enrich_cps_export <- all_enrich_cps %>%
+  mutate(TopGenes = sapply(TopGenes, function(x) paste(x, collapse = ", ")))
+sapply(all_enrich_cps_export, class)
+
+fwrite(all_enrich_cps_export,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_only_npl.txt")
+ggsave(file.path("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_only_npl.pdf"), bubble, width = 13, height = 40)
+
+library(tidyverse)
+
+# 1. Top 20 términos más significativos a nivel global
+top_terms <- all_enrich_cps %>%
+  filter(!is.na(Adjusted.P.value)) %>%
+  arrange(Adjusted.P.value) %>%
+  distinct(Term, .keep_all = TRUE) %>%
+  slice_head(n = 30) %>%
+  pull(Term)
+
+# 2. Filtrar solo esos términos
+enrich_top <- all_enrich_cps %>%
+  filter(Term %in% top_terms)
+
+# 3. Expandir para que todos los términos estén en todas las comparaciones
+all_terms_full <- expand.grid(
+  Term = top_terms,
+  Comparison = unique(enrich_top$Comparison),
+  stringsAsFactors = FALSE
+)
+
+# 4. Unir con los datos verdaderos
+enrich_expanded <- all_terms_full %>%
+  left_join(enrich_top, by = c("Term", "Comparison"))
+
+enrich_expanded <- enrich_expanded %>% filter(Term %in% c("+ Reg of Phosphatidylinositol 3-Kinase/Prot Kinase B Signal Transduction (GO:0051897)",
+                                                          "Cellular Response to Transforming Growth Factor Beta Stimulus (GO:0071560)",
+                                                          "Cell-Matrix Adhesion (GO:0007160)",
+                                                          "Positive Regulation of Signal Transduction (GO:0009967)",
+                                                          "Positive Regulation of Cell Motility (GO:2000147)",
+                                                          "Positive Regulation of Cell Migration (GO:0030335)",
+                                                          "Regulation of Cell Migration (GO:0030334)",
+                                                          "Transport Across Blood-Brain Barrier (GO:0150104)",
+                                                          "Translation (GO:0006412)",
+                                                          "Cytoplasmic Translation (GO:0002181)",
+                                                          "Protein Metabolic Process (GO:0019538)",
+                                                          "Very Long-Chain Fatty Acid Metabolic Process (GO:0000038)",
+                                                          "Positive Regulation of Phagocytosis (GO:0050766)",
+                                                          "Leukocyte Adhesion to Vascular Endothelial Cell (GO:0061756)",
+                                                          "Chemical Synaptic Transmission (GO:0007268)")
+                                                         )
+
+# Paleta manual para cada "cuadro" (facet)
+comparison_colors <- c(
+  "Fem_Npl"                 = "#975595",
+  "Female_Male_Npl_shared"  = "#E3A344",
+  "Male_Npl"                = "#2EA7A0"
+)
+
+# 5. Opcional: manejar NA para Hits y Combined.Score si se desea mostrar punto vacío o no mostrarlo
+enrich_expanded <- enrich_expanded %>%
+  mutate(
+    Hits = replace_na(Hits, 0),
+    Combined.Score = replace_na(Combined.Score, 0),
+    Adjusted.P.value = replace_na(Adjusted.P.value, 1)  # se verá como -log10(1) = 0
+  )
+
+    bubble <- enrich_expanded %>% 
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Comparison, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      # geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+      #                  size = 1, segment.color = NA, box.padding = 0.2,
+      #                  max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Comparison) +
+      #scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_color_manual(values = comparison_colors, drop = FALSE) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+enrich_expanded_export <- enrich_expanded %>%
+  mutate(TopGenes = sapply(TopGenes, function(x) paste(x, collapse = ", ")))
+
+fwrite(enrich_expanded_export,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_top10_adjp_only_npl.txt")
+ggsave(file.path("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_top10_adjp_only_npl.pdf"), bubble, width = 13, height = 2.5)
+```
+
+```{r}
+all_enrich_cps <- rbind(Fem_Smt,Fem_Mal_Smt,Male_Smt)
+
+all_enrich_cps$Comparison <- factor(all_enrich_cps$Comparison, levels = c("Fem_Smt","Female_Male_Smt_shared","Male_Smt"))
+
+all_enrich_cps <- all_enrich_cps %>% filter(P.value<0.05)
+
+all_enrich_cps$Hits <- sapply(all_enrich_cps$Genes, function(x) {
+      if (is.na(x) || trimws(x) == "") return(0)
+      length(unlist(strsplit(x, ";|,")))
+    })
+
+all_enrich_cps <- all_enrich_cps %>%
+      mutate(TopGenes = str_split(Genes, "[;,]")) %>%
+      mutate(Label = sapply(TopGenes, function(x) paste(head(x, 3), collapse = ", ")))
+
+    max_hits <- max(all_enrich_cps$Hits, na.rm = TRUE)
+
+
+    bubble <- all_enrich_cps %>%
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Comparison, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      #geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+      #                 size = 1, segment.color = NA, box.padding = 0.2,
+      #                 max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Comparison) +
+      #scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+all_enrich_cps_export <- all_enrich_cps %>%
+  mutate(TopGenes = sapply(TopGenes, function(x) paste(x, collapse = ", ")))
+sapply(all_enrich_cps_export, class)
+
+fwrite(all_enrich_cps_export,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_only_smt.txt")
+ggsave(file.path("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_only_smt.pdf"), bubble, width = 12, height = 40)
+
+library(tidyverse)
+
+# 1. Top 20 términos más significativos a nivel global
+top_terms <- all_enrich_cps %>%
+  filter(!is.na(Adjusted.P.value)) %>%
+  arrange(Adjusted.P.value) %>%
+  distinct(Term, .keep_all = TRUE) %>%
+  slice_head(n = 30) %>%
+  pull(Term)
+
+# 2. Filtrar solo esos términos
+enrich_top <- all_enrich_cps %>%
+  filter(Term %in% top_terms)
+
+# 3. Expandir para que todos los términos estén en todas las comparaciones
+all_terms_full <- expand.grid(
+  Term = top_terms,
+  Comparison = unique(enrich_top$Comparison),
+  stringsAsFactors = FALSE
+)
+
+# 4. Unir con los datos verdaderos
+enrich_expanded <- all_terms_full %>%
+  left_join(enrich_top, by = c("Term", "Comparison"))
+
+enrich_expanded <- enrich_expanded %>% filter(Term %in% c("Memory (GO:0007613)",
+                                                          "Axonogenesis (GO:0007409)",
+                                                          "Response to Calcium Ion (GO:0051592)",
+                                                          "Positive Regulation of Synaptic Transmission (GO:0050806)",
+                                                          "Long-Term Synaptic Potentiation (GO:0060291)",
+                                                          "Regulation of Cation Channel Activity (GO:2001257)",
+                                                          "Regulation of Calcium Ion Import Across Plasma Membrane (GO:1905664)",
+                                                          "Calcineurin-Mediated Signaling (GO:0097720)",
+                                                          "Negative Regulation of calcineurin-NFAT Signaling Cascade (GO:0070885)",
+                                                          "Negative Regulation of Cell Projection Organization (GO:0031345)",
+                                                          "Negative Regulation of Neuron Projection Development (GO:0010977)",
+                                                          "Negative Regulation of Cell-Substrate Adhesion (GO:0010812)",
+                                                          "Negative Regulation of Neuron Projection Regeneration (GO:0070571)",
+                                                          "Chemical Synaptic Transmission (GO:0007268)")
+                                                         )
+
+# Paleta manual para cada "cuadro" (facet)
+comparison_colors <- c(
+  "Fem_Smt"                 = "#4783B6",
+  "Female_Male_Smt_shared"  = "#35A15B",
+  "Male_Smt"                = "#4783B6"
+)
+# 5. Opcional: manejar NA para Hits y Combined.Score si se desea mostrar punto vacío o no mostrarlo
+enrich_expanded <- enrich_expanded %>%
+  mutate(
+    Hits = replace_na(Hits, 0),
+    Combined.Score = replace_na(Combined.Score, 0),
+    Adjusted.P.value = replace_na(Adjusted.P.value, 1)  # se verá como -log10(1) = 0
+  )
+
+
+    bubble <- enrich_expanded %>% 
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Comparison, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      # geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+      #                  size = 1, segment.color = NA, box.padding = 0.2,
+      #                  max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Comparison) +
+      #scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_color_manual(values = comparison_colors, drop = FALSE) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Combined.Score", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+enrich_expanded_export <- enrich_expanded %>%
+  mutate(TopGenes = sapply(TopGenes, function(x) paste(x, collapse = ", ")))
+
+fwrite(enrich_expanded_export,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_top10_adjp_only_smt.txt")
+ggsave(file.path("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_derived_enrichment_plot_top10_adjp_only_smt.pdf"), bubble, width = 13, height = 2.5)
+```
+```
+

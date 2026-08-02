@@ -1,0 +1,350 @@
+---
+title: "heatmaps for waldtest_DTE"
+output: html_document
+date: "2026-01-12"
+author: "JPS"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+F_C_n_s<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated_with_new_bambu_id.txt")
+M_C_n_s<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated_with_new_bambu_id.txt")
+
+F_C_n_s$Comparison <- "Female_Ctrl_Npl_vs_Smt"
+M_C_n_s$Comparison <- "Male_Ctrl_Npl_vs_Smt"
+
+F_C_n_s$Sex <- "Female"
+M_C_n_s$Sex <- "Male"
+
+all_comparison <- rbind(F_C_n_s,M_C_n_s)
+
+xxc <- merge(F_C_n_s,M_C_n_s,by.x="rn",by.y="rn")
+
+xxc_1 <- xxc %>% filter(Regulation.x=="Up" & Regulation.y=="Down")
+
+xxc_2 <- xxc %>% filter(Regulation.x=="Down" & Regulation.y=="Up")
+
+
+f<- all_comparison %>% group_by(Symbol) %>%
+                                      filter(n() > 2) %>%filter(
+                                        any(Regulation == "Up") &
+                                        any(Regulation == "Down")
+                                      ) %>%
+                                      filter(Symbol!="") %>%
+                                      filter(Symbol!="gene_id")
+
+library(data.table)
+is_candidates<-  all_comparison %>%  group_by(Symbol) %>%
+                                      filter(n() > 2) %>%
+                                      filter(
+                                        any(Regulation == "Up") &
+                                        any(Regulation == "Down")
+                                      ) %>%
+                                      filter(Symbol!="") %>%
+                                      filter(Symbol!="gene_id") %>%
+                                      mutate(condition= case_when(Regulation == "Up" & Sex == "Female"~"F_Npl-enriched",
+                                                                  Regulation == "Down" & Sex == "Female"~"F_Smt-enriched",
+                                                                  Regulation == "Up" & Sex == "Male"~"M_Npl-enriched",
+                                                                  Regulation == "Down" & Sex == "Male"~"M_Smt-enriched")) %>%
+                                      filter(!is.na(condition)) %>%
+                                      ungroup() %>%
+                                      arrange(Symbol)
+
+unique(is_candidates$Symbol)
+fwrite(is_candidates,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/isoform_switch_candidates.txt")
+
+
+is_candidates_table <- is_candidates %>% dplyr::select(Symbol) %>% distinct(Symbol)
+is_candidates_table$Term <- "isoswitch_genes"
+is_candidates_table$Functional_class <- "isoswitch_genes"
+is_candidates_table$sub_term <- "isoswitch_genes"
+is_candidates_table <- is_candidates_table %>% dplyr::select(Term,Symbol,Functional_class,sub_term)
+colnames(is_candidates_table) <- c("Term","Gene","Functional_class","sub_term")
+
+
+| Gene        | GO ID      | GO Term                                       | GO Aspect          |
+| ----------- | ---------- | --------------------------------------------- | ------------------ |
+| **Ank2**    | GO:0005886 | plasma membrane                               | Cellular Component |
+| **App**     | GO:0007155 | cell adhesion                                 | Biological Process |
+| **Arf6**    | GO:0006897 | endocytosis                                   | Biological Process |
+| **Clta**    | GO:0030136 | clathrin-coated vesicle                       | Cellular Component |
+| **Cuta**    | GO:0005507 | copper ion binding                            | Molecular Function |
+| **Dbn1**    | GO:0048675 | axon extension                                | Biological Process |
+| **Gabbr1**  | GO:0007214 | gamma-aminobutyric acid signaling pathway     | Biological Process |
+| **Gprasp1** | GO:0007041 | lysosomal transport                           | Biological Process |
+| **Hm13**    | GO:0016485 | protein processing                            | Biological Process |
+| **Hsph1**   | GO:0051082 | unfolded protein binding                      | Molecular Function |
+| **Nfasc**   | GO:0007155 | cell adhesion                                 | Biological Process |
+| **Nfib**    | GO:0003700 | DNA-binding transcription factor activity     | Molecular Function |
+| **Nrxn1**   | GO:0099177 | regulation of synaptic vesicle cycle          | Biological Process |
+| **Pam**     | GO:0006508 | proteolysis                                   | Biological Process |
+| **Pcdhgc3** | GO:0007156 | homophilic cell adhesion via plasma membrane  | Biological Process |
+| **Pgd**     | GO:0004614 | phosphogluconate dehydrogenase activity       | Molecular Function |
+| **Plec**    | GO:0045111 | intermediate filament organization            | Biological Process |
+| **Ppp3ca**  | GO:0004722 | protein serine/threonine phosphatase activity | Molecular Function |
+| **Rhoa**    | GO:0007264 | small GTPase mediated signal transduction     | Biological Process |
+| **Scoc**    | GO:0016236 | macroautophagy                                | Biological Process |
+| **Slc24a2** | GO:0006816 | calcium ion transport                         | Biological Process |
+| **Strbp**   | GO:0003723 | RNA binding                                   | Molecular Function |
+| **Tlk1**    | GO:0006281 | DNA repair                                    | Biological Process |
+| **Tmem63b** | GO:0006811 | ion transport                                 | Biological Process |
+| **Ubl3**    | GO:0070062 | extracellular exosome                         | Cellular Component |
+| **Vps13d**  | GO:0006869 | lipid transport                               | Biological Process |
+| **Wnk1**    | GO:0006811 | ion transport                                 | Biological Process |
+| **Zfp513**  | GO:0060041 | retina development in camera-type eye         | Biological Process |
+
+
+
+fwrite(is_candidates_table,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/isoform_switch_candidates_for_heatmap.txt")
+
+is_candidates_2<-  all_comparison  %>% group_by(Symbol) %>%
+                                      filter(n() > 2) %>%
+                                      filter(Symbol!="") %>%
+                                      filter(Symbol!="gene_id") %>%
+                                      mutate(condition= case_when(Regulation == "Up" & Sex == "Female" ~ "F_Npl-enriched",
+                                                                  Regulation == "Up" & Sex == "Male" ~ "M_Npl-enriched",
+                                                                  Regulation == "Unchanged" & Sex == "Male" ~ "M_non_enriched",
+                                                                  Regulation == "Unchanged" & Sex == "Female" ~ "F_non_enriched",
+                                                                  Regulation == "Down" & Sex == "Female" ~ "F_Smt-enriched",
+                                                                  Regulation == "Down" & Sex == "Male" ~ "M_Smt-enriched")) %>%
+                                      ungroup()
+
+
+is_candidates_2_count<-  is_candidates_2  %>% group_by(Symbol,Sex) %>%
+                                              summarise(total = n(),
+                                                        isoforms = paste(Txn_name, collapse = ", "))
+
+is_candidates_2_count_2<-  is_candidates_2  %>% group_by(Symbol,condition) %>%
+                                              summarise(total = n(),
+                                                        isoforms = paste(Txn_name, collapse = ", "))
+
+datos_anchos <- is_candidates_2_count %>% dplyr::select(condition,isoforms) %>% 
+                                            pivot_wider(
+                                              names_from = condition,  # De aquí salen los nombres de las nuevas columnas
+                                              values_from = isoforms      # Estos son los datos que llenarán las celdas
+                                            )
+
+n_genes_isoforms_plots <- ggplot(is_candidates_2, aes(x = condition, y = Value, fill = Variable)) +
+                          # Barras con el promedio
+                          stat_summary(
+                            fun = mean,
+                            geom = "bar",
+                            position = position_dodge(width = 0.8),
+                            width = 0.75,
+                            color = "black"
+                          ) +
+                          
+                          # Etiquetas blancas exactas sobre la barra
+                          stat_summary(
+                            fun = mean,
+                            geom = "text",
+                            aes(label = round(..y.., 0)),
+                            position = position_dodge(width = 0.8),
+                            vjust = 1,       # Un poquito arriba de la barra
+                            color = "white",
+                            fontface = "bold",
+                            size = 3
+                          ) +
+                        
+                          theme_minimal(base_size = 14) #+ 
+                          #facet_wrap(~ condition, nrow=1, scales = "free_y")
+```
+
+```{r}
+generate_txn_heatmaps_vertical <- function(
+  all_comparison = fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/txn_DE_all_comparisons.txt"),
+  query_genes,
+  output_dir,
+  selected_comparisons,
+  pdf_width,
+  pdf_height,
+  lfc_range = c(-2, 2)
+) {
+  library(data.table)
+  library(tidyverse)
+  library(ComplexHeatmap)
+  library(circlize)
+  library(RColorBrewer)
+  library(grid)
+
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+
+  # Filtra comparaciones si se entrega un subconjunto
+  if (!is.null(selected_comparisons)) {
+    all_comparison <- all_comparison %>% filter(Comparison %in% selected_comparisons)
+  }
+
+  # Filtrar y preparar tabla (mismo que en tu función)
+  all_comparison_filt <- all_comparison %>%
+    filter(Symbol %in% query_genes$Gene) %>%
+    group_by(Symbol, Txn_name, Comparison) %>%
+    summarize(log2FoldChange = mean(log2FoldChange),
+              padj = mean(padj),
+              .groups = "drop") %>%
+    mutate(FC = 2^log2FoldChange)
+
+  # Información de grupo (Sex / condición) por comparación
+  comp_sex_df <- all_comparison %>%
+    dplyr::select(Comparison, Sex) %>%
+    distinct()
+
+  # Matrices "verticales": filas = Txn_name, columnas = Comparison
+  heatmap_matrix <- all_comparison_filt %>%
+    dplyr::select(Txn_name, Comparison, log2FoldChange) %>%
+    pivot_wider(names_from = Comparison, values_from = log2FoldChange) %>%
+    column_to_rownames("Txn_name") %>%
+    as.matrix()
+
+  heatmap_matrix[is.na(heatmap_matrix)] <- 0
+  heatmap_matrix <- pmax(pmin(heatmap_matrix, lfc_range[2]), lfc_range[1])
+
+  padj_matrix <- all_comparison_filt %>%
+    dplyr::select(Txn_name, Comparison, padj) %>%
+    pivot_wider(names_from = Comparison, values_from = padj) %>%
+    column_to_rownames("Txn_name") %>%
+    as.matrix()
+
+  # Orden de columnas (comparisons) por grupo y número
+  col_info <- data.frame(
+    colname = colnames(heatmap_matrix),
+    stringsAsFactors = FALSE
+  ) %>%
+    left_join(comp_sex_df, by = c("colname" = "Comparison")) %>%
+    mutate(
+      group = factor(Sex,
+                     levels = c("Female", "Male", "Control_Smt", "Control_Npl")),
+      comparison_number = as.numeric(str_extract(colname, "(?<=_)[0-9]+"))
+    ) %>%
+    arrange(group, comparison_number) %>%
+    dplyr::select(colname, group)
+
+  # Reordenamos columnas de la matriz según esta info
+  heatmap_matrix <- heatmap_matrix[, col_info$colname, drop = FALSE]
+  padj_matrix    <- padj_matrix[, col_info$colname, drop = FALSE]
+
+  # Paleta de colores para sub_term
+  unique_subterm <- unique(query_genes$sub_term)
+  all_colors <- c(brewer.pal(9, "Set1"),
+                  brewer.pal(8, "Dark2"),
+                  brewer.pal(8, "Set2"))
+  subterm_colors <- setNames(rep(all_colors, length.out = length(unique_subterm)),
+                             unique_subterm)
+
+  sex_colors <- c(
+    "Female"      = "#9867c5",
+    "Male"        = "#1f78b4",
+    "Control_Smt" = "#A4E899",
+    "Stress_Npl"  = "#EEE135"
+  )
+
+  # Agrupación por Symbol (para split de filas)
+  row_groups_all <- all_comparison_filt %>%
+    distinct(Txn_name, Symbol) %>%
+    deframe() %>%
+    factor()
+
+  # Loop por categoría funcional
+  for (cat in unique(query_genes$Term)) {
+
+    genes_in_cat <- query_genes$Gene[query_genes$Term == cat]
+
+    txns_in_cat <- all_comparison_filt %>%
+      filter(Symbol %in% genes_in_cat) %>%
+      pull(Txn_name) %>%
+      unique() %>%
+      intersect(rownames(heatmap_matrix))
+
+    if (length(txns_in_cat) == 0) next
+
+    # Tabla sub_term para esos transcritos
+    table_for_sub <- all_comparison_filt %>%
+      filter(Txn_name %in% txns_in_cat) %>%
+      left_join(query_genes, by = c("Symbol" = "Gene")) %>%
+      distinct(Txn_name, sub_term)
+
+    sub_vector <- factor(table_for_sub$sub_term)
+    names(sub_vector) <- table_for_sub$Txn_name
+
+    # Orden alfabético de transcritos
+    ordered_txns <- sort(txns_in_cat)
+    ordered_txns <- intersect(ordered_txns, names(sub_vector))
+
+    if (length(ordered_txns) == 0) next
+
+    # Submatrices para estos transcritos
+    sub_heatmap_matrix <- heatmap_matrix[ordered_txns, , drop = FALSE]
+    sub_padj_matrix    <- padj_matrix[ordered_txns, , drop = FALSE]
+
+    # Grupos de filas (por Symbol)
+    row_groups <- row_groups_all[ordered_txns]
+
+    # Anotación lateral (sub_term) para filas
+    row_annot <- rowAnnotation(
+      df = data.frame(sub_term = sub_vector[ordered_txns]),
+      col = list(sub_term = subterm_colors),
+      annotation_name_side = "top",
+      show_annotation_name = TRUE
+    )
+
+    # Función para dibujar el punto (padj < 0.05)
+    dot_fun <- function(j, i, x, y, width, height, fill) {
+      if (!is.na(sub_padj_matrix[i, j]) && sub_padj_matrix[i, j] < 0.05) {
+        grid.points(
+          x = x, y = y,
+          pch = 21,
+          gp = gpar(fill = "white", col = "black"),
+          size = unit(1.5, "mm")
+        )
+      }
+    }
+
+    ht <- Heatmap(
+      sub_heatmap_matrix,
+      name = "log2FC",
+      col = colorRamp2(c(lfc_range[1], 0, lfc_range[2]),
+                       c("blue", "white", "red")),
+      cluster_rows = FALSE,
+      cluster_columns = FALSE,
+      show_row_names = TRUE,
+      show_column_names = TRUE,
+      column_names_rot = 45,
+      row_names_gp = gpar(fontsize = 6),
+      column_names_gp = gpar(fontsize = 6),
+      row_split = row_groups,
+      row_gap = unit(0.5, "mm"),
+      column_split = col_info$group,
+      column_gap = unit(0, "mm"),
+      column_title = cat,
+      left_annotation = row_annot,
+      cell_fun = dot_fun,
+      row_title_gp = gpar(fontsize = 6),
+      column_title_gp = gpar(fontsize = 6, fontface = "bold")
+    )
+
+    pdf(file.path(output_dir, paste0("heatmap_vertical_", cat, ".pdf")),
+        width = pdf_width, height = pdf_height)
+    draw(ht, heatmap_legend_side = "right",
+         annotation_legend_side = "right")
+    dev.off()
+  }
+}
+
+generate_txn_heatmaps_vertical(
+  query_genes = fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/isoform_switch_candidates_for_heatmap.txt"),
+  selected_comparisons = NULL,
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/heatmaps_isswitch_candidates",
+  pdf_width=3,
+  pdf_height=12,
+  lfc_range = c(-2, 2)
+)
+
+```
+
+```{r}
+a <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated_new_Btxs.txt")
+b <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated_new_Btxs.txt")
+```
+

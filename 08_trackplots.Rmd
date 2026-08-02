@@ -1,0 +1,434 @@
+---
+title: "Trackplots_exon_differences_in_isoforms"
+output: html_document
+date: "2025-11-10"
+author: "JPS"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+
+bam_path <- data.frame(filepath= c("/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/9_FCS_Rn7/9_FCS_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/11_FCS_Rn7/11_FCS_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/123_FCS_Rn7/123_FCS_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/1_FCN_Rn7/1_FCN_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/3_FCN_Rn7/3_FCN_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/41_FCN_Rn7/41_FCN_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/31_MCS_Rn7/31_MCS_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/41_MCS_Rn7/41_MCS_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_M_Smt/01_Rn7_bams/42_MCS_Rn7/42_MCS_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/23_MCN_Rn7/23_MCN_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/37_MCN_Rn7/37_MCN_aln_3_sort.bam",
+                                    "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/38_MCN_Rn7/38_MCN_aln_3_sort.bam"),
+                        file_category=c("igv","igv","igv","igv","igv","igv","igv","igv","igv","igv","igv","igv"),
+                        label=c("FCS","FCS","FCS","FCN","FCN","FCN",
+                                "MCS","MCS","MCS","MCN","MCN","MCN"),
+                        color=c("#4682B4","#00B2A9","#4682D4","#B98DB6"))
+
+bam_path <- data.frame(filepath= c("/media/administrator/Storage_1/JPS_2/01_F_Smt/01_Rn7_bams/9_FCS_Rn7/9_FCS_aln_3_sort.bam"),
+                        file_category=c("igv"),
+                        label=c("FCS"))
+
+dir.create("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots")
+fwrite(as.data.frame(bam_path),"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths_igv.tsv",col.names = F,sep="\t")
+```
+
+```{bash}
+#Dock10
+trackplot \
+  -e  chr9:81843604-82101525:- \
+  -r /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz \
+  --density /media/administrator/Storage_1/JPS_2/Paper_metodologico_5//trackplots/bam_paths.tsv  \
+  -o /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/Dock10.pdf \
+  --dpi 300 \
+  --width 10 \
+  --height 1 \
+  --show-junction-num \
+  -t 20 \
+  -p 8 \
+  --intron-scale 0.01 \
+  --exon-scale 20 \
+  --intron-scale 0.10  \
+  --normalize-format cpm
+
+#mef2a 1: 120,850,080-120,981,948 
+trackplot \
+  -e  1:120850080-120981948  \
+  -r /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz \
+  --density /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv  \
+  -o /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/Mef2a_2.pdf \
+  --dpi 300 \
+  --width 3 \
+  --height 0.8 \
+  -t 20 \
+  -p 8 \
+  --exon-scale 20 \
+  --intron-scale 0.01  \
+  --normalize-format cpm
+
+```
+
+```{r}
+library(rtracklayer)
+library(RMariaDB)
+library(Guitar)
+#Carga la base de datos de transcritos almacenada previamente
+rn7_ens_txdb <- loadDb("/media/administrator/Storage_1/JPS_2/automated/20_F_m6A_Guitar/txdb_rn7_ens.sqlite")
+rn7_ens_txdb
+
+columns(rn7_ens_txdb)
+# read genomic features
+gen <- c("ENSRNOG00000018712")
+p<- AnnotationDbi::select(rn7_ens_txdb,
+                          keys=gen, 
+                          column=c("GENEID","TXID","TXNAME","TXCHROM","TXSTART","TXEND","TXSTRAND","TXTYPE"), 
+                          keytype = "GENEID")
+
+
+keytypes(rn7_ens_txdb)
+head(keys(rn7_ens_txdb, keytype = "GENEID"))
+
+
+library(AnnotationDbi)
+library(org.Rn.eg.db)
+library(dplyr)
+
+
+get_tx_coords_from_symbol <- function(symbols, txdb, orgdb) {
+  library(dplyr)
+  library(AnnotationDbi)
+  
+  map_sym <- AnnotationDbi::select(
+    orgdb,
+    keys    = symbols,
+    columns = c("ENSEMBL"),
+    keytype = "SYMBOL"
+  ) %>%
+    filter(!is.na(ENSEMBL)) %>%
+    distinct()
+  
+  txdb_geneids <- keys(txdb, keytype = "GENEID")
+  valid_geneids <- intersect(map_sym$ENSEMBL, txdb_geneids)
+  
+  tx_info <- AnnotationDbi::select(
+    txdb,
+    keys    = valid_geneids,
+    columns = c("GENEID", "TXID", "TXNAME",
+                "TXCHROM", "TXSTART", "TXEND", "TXSTRAND"),
+    keytype = "GENEID"
+  ) %>%
+    distinct()
+  
+  map_sym %>%
+    filter(ENSEMBL %in% valid_geneids) %>%
+    inner_join(tx_info, by = c("ENSEMBL" = "GENEID")) %>%
+    dplyr::select(SYMBOL, ENSEMBL, TXID, TXNAME,
+           TXCHROM, TXSTART, TXEND, TXSTRAND) %>%
+    arrange(SYMBOL, TXCHROM, TXSTART)
+}
+
+## Uso:
+tx_info_sym <- get_tx_coords_from_symbol(
+  #symbols = c("Gria1", "Shank1","Dock10","Mef2a","Stmn2","Rhoa","Nrxn1","Ppp3ca","App"), 
+  symbols = c("Cpeb3","Dlg2","Dlgap2","Rtn4rl1"),
+  ###############################################################################################
+  txdb    = rn7_ens_txdb,
+  orgdb   = org.Rn.eg.db
+)
+
+
+
+# columnas mínimas: SYMBOL, ENSEMBL, TXID, TXNAME, TXCHROM, TXSTART, TXEND, TXSTRAND
+
+library(dplyr)
+library(stringr)
+
+## A) Coordenadas de transcritos
+tx_info_sym <- tx_info_sym %>%
+  mutate(
+    tx_coord = paste0(TXCHROM, ":", TXSTART, "-", TXEND)   # para trackplot a nivel transcrito
+  )
+
+## B) Coordenadas de gen (min–max de todas las isoformas)
+gene_coords <- tx_info_sym %>%
+  group_by(SYMBOL, ENSEMBL, TXCHROM, TXSTRAND) %>%
+  summarise(
+    gene_start = min(TXSTART, na.rm = TRUE),
+    gene_end   = max(TXEND,   na.rm = TRUE),
+    .groups    = "drop"
+  ) %>%
+  mutate(
+    gene_coord = paste0(TXCHROM, ":", gene_start, "-", gene_end)
+  )
+
+## C) Unir info de gen a cada transcrito
+tx_info_sym2 <- tx_info_sym %>%
+  left_join(
+    gene_coords,
+    by = c("SYMBOL", "ENSEMBL", "TXCHROM", "TXSTRAND")
+  )
+
+## D) Opcional: columna de variante de splicing tipo Gria1-201
+tx_info_sym2 <- tx_info_sym2 %>%
+  group_by(SYMBOL) %>%
+  arrange(TXCHROM, TXSTART, .by_group = TRUE) %>%
+  mutate(
+    variant_num    = 200 + row_number(),           # 201, 202, 203, ...
+    splice_variant = paste0(SYMBOL, "-", variant_num)
+  ) %>%
+  ungroup()
+
+```
+
+```{r}
+run_trackplot_from_name <- function(
+  target_name,
+  tx_table,
+  gtf_path,
+  density_tsv,
+  output_dir,
+  level = c("gene", "transcript"),   # "gene" usa gene_coord, "transcript" usa tx_coord
+  extra_args = "--dpi 300 --width 10 --height 1 -t 10 -p 4 --exon-scale 10 --intron-scale 0.01 --normalize-format cpm"
+) {
+  level <- match.arg(level)
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+  
+  # Buscar en SYMBOL o splice_variant
+  if (level == "gene") {
+    # por nombre de gen
+    row_sel <- tx_table %>% 
+      filter(SYMBOL == target_name) %>% 
+      dplyr::slice(1)   # una fila por gen, gene_coord es la misma para todas las isoformas
+    region <- row_sel$gene_coord[1]
+  } else {
+    # por variante de splicing tipo Gria1-201
+    row_sel <- tx_table %>% 
+      filter(splice_variant == target_name) %>% 
+      dplyr::slice(1)
+    region <- row_sel$tx_coord[1]
+  }
+  
+  if (nrow(row_sel) == 0 || is.na(region)) {
+    stop("No se encontró región para '", target_name, "' con el nivel = ", level)
+  }
+  
+  # Nombre del PDF de salida
+  pdf_out <- file.path(output_dir, paste0(target_name, "_trackplot.pdf"))
+  
+  # Construir comando trackplot
+  cmd <- paste(
+    "screen -dmS trackplot_job bash -c \"",
+    "source /home/administrador/miniforge3/etc/profile.d/conda.sh && conda activate trackplot &&",
+    "trackplot",
+    "-e", shQuote(region),
+    "-r", shQuote(gtf_path),
+    "--density", shQuote(density_tsv),
+    "-o", shQuote(pdf_out),
+    extra_args,
+     '"'
+  )
+  
+  message("Ejecutando: ", cmd)
+  system(cmd)
+  
+  return(invisible(pdf_out))
+}
+
+
+pdf_gen <- run_trackplot_from_name(
+  target_name = "Gria1",
+  tx_table    = tx_info_sym2,
+  gtf_path    = "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  density_tsv = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv",
+  output_dir  = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots_2/",
+  level       = "gene"
+)
+
+pdf_tx <- run_trackplot_from_name(
+  target_name = "Gria1-201",   # debe existir en la columna splice_variant
+  tx_table    = tx_info_sym2,
+  gtf_path    = "/ruta/a/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  density_tsv = "/ruta/a/bam_paths.tsv",
+  output_dir  = "/ruta/a/trackplots/",
+  level       = "transcript"
+)
+
+genes <- c("Gria1", "Shank1","Dock10","Mef2a")  #################################################################################
+
+genes<- c("Hsph1","Clta","Pam","Gabbr1","Pcdhgc3","Gprasp1","Tlk1","Vps13d","Nrxn1","Ppp3ca") 
+
+lapply(genes, function(g) {
+  run_trackplot_from_name(
+    target_name = g,
+    tx_table    = tx_info_sym2,
+    gtf_path    = "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+    density_tsv = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv",
+    output_dir  = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots_3/",
+    level       = "gene"
+  )
+})
+
+variants <- c("Gria1-201", "Gria1-202")
+
+lapply(variants, function(v) {
+  run_trackplot_from_name(
+    target_name = v,
+    tx_table    = tx_info_sym2,
+    gtf_path    = "/ruta/a/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+    density_tsv = "/ruta/a/bam_paths.tsv",
+    output_dir  = "/ruta/a/trackplots/",
+    level       = "transcript"
+  )
+})
+
+```
+
+
+```{r}
+run_trackplot_from_name <- function(
+  target_name,
+  tx_table,
+  gtf_path,
+  density_tsv,
+  output_dir,
+  level = c("gene", "transcript"),   # "gene" usa gene_coord, "transcript" usa tx_coord
+  extra_args = "--dpi 300 --width 3 --height 0.8 -t 10 -p 4 --exon-scale 10 --intron-scale 0.1 --normalize-format cpm"
+) {
+  level <- match.arg(level)
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+  
+  # Buscar en SYMBOL o splice_variant
+  if (level == "gene") {
+    # por nombre de gen
+    row_sel <- tx_table %>% 
+      filter(SYMBOL == target_name) %>% 
+      dplyr::slice(1)   # una fila por gen, gene_coord es la misma para todas las isoformas
+    region <- row_sel$gene_coord[1]
+  } else {
+    # por variante de splicing tipo Gria1-201
+    row_sel <- tx_table %>% 
+      filter(splice_variant == target_name) %>% 
+      dplyr::slice(1)
+    region <- row_sel$tx_coord[1]
+  }
+  
+  if (nrow(row_sel) == 0 || is.na(region)) {
+    stop("No se encontró región para '", target_name, "' con el nivel = ", level)
+  }
+  
+  # Nombre del PDF de salida
+  pdf_out <- file.path(output_dir, paste0(target_name, "_trackplot.pdf"))
+  
+  # Construir comando trackplot
+  cmd <- paste(
+    "screen -dmS trackplot_job bash -c \"",
+    "source /home/administrador/miniforge3/etc/profile.d/conda.sh && conda activate trackplot &&",
+    "trackplot",
+    "-e", shQuote(region),
+    "-r", shQuote(gtf_path),
+    "--density", shQuote(density_tsv),
+    "-o", shQuote(pdf_out),
+    extra_args,
+     '"'
+  )
+  
+  message("Ejecutando: ", cmd)
+  system(cmd)
+  
+  return(invisible(pdf_out))
+}
+
+pdf_gen <- run_trackplot_from_name(
+  target_name = "Gria1",
+  tx_table    = tx_info_sym2,
+  gtf_path    = "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  density_tsv = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv",
+  output_dir  = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots_2/",
+  level       = "gene"
+)
+
+pdf_tx <- run_trackplot_from_name(
+  target_name = "Gria1-201",   # debe existir en la columna splice_variant
+  tx_table    = tx_info_sym2,
+  gtf_path    = "/ruta/a/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+  density_tsv = "/ruta/a/bam_paths.tsv",
+  output_dir  = "/ruta/a/trackplots/",
+  level       = "transcript"
+)
+
+#genes <- c("Gria1", "Shank1","Dock10","Mef2a","Stmn2","Rhoa","Nrxn1","Ppp3ca","App")  #################################################################################
+genes <- c("Cpeb3","Dlg2","Dlgap2","Rtn4rl1")  #################################################################################
+
+lapply(genes, function(g) {
+  run_trackplot_from_name(
+    target_name = g,
+    tx_table    = tx_info_sym2,
+    gtf_path    = "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+    density_tsv = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv",
+    output_dir  = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots_6/",
+    level       = "gene"
+  )
+})
+
+variants <- c("Gria1-201", "Gria1-202")
+
+lapply(variants, function(v) {
+  run_trackplot_from_name(
+    target_name = v,
+    tx_table    = tx_info_sym2,
+    gtf_path    = "/ruta/a/Rattus_norvegicus.mRatBN7.2.113.gtf.gz",
+    density_tsv = "/ruta/a/bam_paths.tsv",
+    output_dir  = "/ruta/a/trackplots/",
+    level       = "transcript"
+  )
+})
+```
+
+```{bash}
+#Dock10 ZOOM IN
+trackplot \
+  -e  9:81880928-81882100 \
+  -r /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz \
+  --density /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv  \
+  -o /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/Dock10_zoom_in.pdf \
+  --dpi 300 \
+  --width 3 \
+  --height 0.8 \
+  -t 20 \
+  -p 8 \
+  --exon-scale 20 \
+  --intron-scale 0.01  \
+  --normalize-format cpm
+  
+trackplot \
+  -e  9:81867487-81869192 \
+  -r /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz \
+  --density /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv  \
+  -o /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/Dock10_zoom_in_final.pdf \
+  --dpi 300 \
+  --width 3 \
+  --height 0.8 \
+  -t 20 \
+  -p 8 \
+  --exon-scale 20 \
+  --intron-scale 0.1  \
+  --normalize-format cpm
+
+#MEF2A ZOOM IN
+trackplot \
+  -e  1:120880044-120907092 \
+  -r /media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz \
+  --density /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/bam_paths.tsv  \
+  -o /media/administrator/Storage_1/JPS_2/Paper_metodologico_5/trackplots/mef2a_zoom_in_2.pdf \
+  --dpi 300 \
+  --width 3 \
+  --height 0.8 \
+  -t 20 \
+  -p 8 \
+  --exon-scale 20 \
+  --intron-scale 0.01  \
+  --normalize-format cpm
+```

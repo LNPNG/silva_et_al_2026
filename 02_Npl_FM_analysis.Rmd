@@ -1,0 +1,1297 @@
+---
+title: "Sex_effect_on_Neuropil_DTE"
+output: html_document
+author: "JPS"
+---
+```{r}
+library(devtools)
+library(bambu)
+library(dplyr)
+library(data.table)
+library(ggrepel)
+```
+
+```{r Male samples}
+#Input bam files
+test.bam <- c("/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/1_MCN_Rn7/1_MCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/2_MCN_Rn7/2_MCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_M_Npl/01_Rn7_bams/3_MCN_Rn7/3_MCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/1_FCN_Rn7/1_FCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/2_FCN_Rn7/2_FCN_aln_3_sort.bam",
+              "/media/administrator/Storage_1/JPS_2/01_F_Npl/01_Rn7_bams/3_FCN_Rn7/3_FCN_aln_3_sort.bam")
+
+#Input GTF file
+gtf.file <- "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.113.gtf.gz"
+
+#Input Genome Reference file
+fa.file <- "/media/administrator/Storage_1/JPS/reference/Rattus_norvegicus.mRatBN7.2.dna.toplevel.fa"
+
+#Format gtf file
+bambuAnnotations <- prepareAnnotations(gtf.file)
+
+#Run bambu
+se <- bambu(reads = test.bam, annotations = bambuAnnotations, genome = fa.file,trackReads = TRUE)
+
+```
+
+
+```{r}
+library(ggplot2)
+plotBambu(se, type = "pca")
+assays(se[1])
+
+# Obtener la cuenta normalizada de los genes en CPM
+a <- transcriptToGeneExpression(se)
+gene_cpm_bambu<- as.data.frame(a@assays@data@listData[["CPM"]])
+gene_cpm_bambu$gene_id <- rownames(gene_cpm_bambu)
+write.table(gene_cpm_bambu,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/Npl_Fem_vs_Male_CPM_gene.txt", col.names = T, row.names = F, quote = F, sep="\t")
+
+#Write output bambu files
+writeBambuOutput(se, path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/Npl_Fem_vs_Male")
+```
+
+#Análisis de expresión diferencial PCA-Heatmaps-Volcano plot
+
+```{r}
+library(sva)
+library(DESeq2)
+library(RColorBrewer)
+
+run_deseq_analysis_tx <- function(
+  comparison_name,
+  input_file,
+  colnames_counts_raw,
+  selected_columns,
+  stimulus,
+  reference_level,
+  contrast_group,
+  annotation_file,
+  output_dir_base,
+  batch_vector=NULL,
+  min_counts = 20,
+  min_samples = 3,
+  padj_cutoff = 0.05,
+  log2fc_cutoff = 0.6,
+  top_txns,
+  selected_labels
+) {
+  dir.create(output_dir_base, showWarnings = FALSE, recursive = TRUE)
+
+  counts_raw <- fread(input_file)
+  colnames(counts_raw) <- c("TXNAME", "GENEID", colnames_counts_raw)
+  counts_matrix <- as.matrix(counts_raw[, selected_columns, with = FALSE])
+  rownames(counts_matrix) <- counts_raw$TXNAME
+
+  keep <- rowSums(counts_matrix >= min_counts) >= min_samples
+  counts_filtered <- counts_matrix[keep, ]
+  
+  fwrite(counts_filtered, file.path(output_dir_base, "raw_count_filt_matrix.txt"), sep = "\t")
+
+  
+  coldata <- data.frame(row.names = colnames(counts_filtered), stimulus)
+  if (!is.null(batch_vector)) {
+    coldata$batch <- factor(batch_vector)
+  }
+
+  combat_counts <- apply(counts_filtered, c(1, 2), as.integer)
+  if (!is.null(batch_vector)) {
+    combat_counts <- ComBat_seq(counts = combat_counts, batch = batch_vector, group = stimulus)
+  }
+
+  dds <- DESeqDataSetFromMatrix(countData = combat_counts, colData = coldata, design = ~stimulus)
+  dds$stimulus <- relevel(dds$stimulus, reference_level)
+
+  dds <- estimateSizeFactors(dds)
+  norm_counts <- counts(dds, normalized = TRUE)
+  norm_counts_df <- as.data.frame(norm_counts)
+  norm_counts_df$TXNAME <- rownames(norm_counts_df)
+  ann <- fread(annotation_file)
+  norm_counts_annotated <- merge(norm_counts_df, ann, by.x = "TXNAME", by.y = "Txn_id", all.x = TRUE)
+  fwrite(norm_counts_annotated, file.path(output_dir_base, "norm_deseq2_count_matrix_annotated.txt"), sep = "\t")
+  fwrite(norm_counts_df, file.path(output_dir_base, "norm_deseq2_count_matrix.txt"), sep = "\t")
+
+  dds <- estimateDispersions(dds)
+  cairo_pdf(file.path(output_dir_base, paste0(comparison_name, "_Dispersion_plot.pdf")), 4, 3)
+  plotDispEsts(dds)
+  dev.off()
+
+  rld <- rlog(dds, blind = FALSE)
+  pcaData <- prcomp(t(assay(rld)))
+  percentVar <- round(100 * (pcaData$sdev^2 / sum(pcaData$sdev^2)), 1)
+  pcaResults <- as.data.frame(pcaData$x)
+  pcaResults$Sample <- rownames(pcaResults)
+  pcaResults$Condition <- coldata$stimulus
+
+  pca_plot <- ggplot(pcaResults, aes(PC1, PC2, color = Condition, label = Sample)) +
+    geom_point(size = 3) +
+    geom_text(vjust = 2, hjust = 0.5, size = 2.5) +
+    labs(x = paste0("PC1: ", percentVar[1], "%"), y = paste0("PC2: ", percentVar[2], "%")) +
+    theme_classic() + ggtitle(comparison_name)
+  cairo_pdf(file.path(output_dir_base, paste0(comparison_name, "_PCA_plot.pdf")), 4, 3)
+  print(pca_plot)
+  dev.off()
+
+  dds <- DESeq(dds)
+  res <- results(dds, contrast = contrast_group)
+
+  # Background antes de filtrar NA o clasificar
+  bkgnd <- as.data.frame(res)
+  setDT(bkgnd, keep.rownames = TRUE)
+  bkgnd_merged <- merge(bkgnd, ann, by.x = "rn", by.y = "Txn_id", all.x = TRUE)
+  bkgnd_filtered <- bkgnd_merged[!is.na(bkgnd_merged$Symbol), ]
+  fwrite(data.frame(Symbol = unique(sort(bkgnd_filtered$Symbol))),
+       file.path(output_dir_base, paste0(comparison_name, "_DE_ann_bkgrnd.txt")),
+       sep = "\t", col.names = TRUE, row.names = FALSE)
+
+  res_df <- as.data.frame(res) %>% na.omit()
+  res_df <- mutate(res_df, Regulation = case_when(
+    padj < padj_cutoff & log2FoldChange > log2fc_cutoff ~ "Up",
+    padj < padj_cutoff & log2FoldChange < -log2fc_cutoff ~ "Down",
+    TRUE ~ "Unchanged"
+  ))
+  res_df$rn <- rownames(res_df)
+
+  annotated <- merge(res_df, ann, by.x = "rn", by.y = "Txn_id", all.x = TRUE)
+  fwrite(annotated, file.path(output_dir_base, "DE_results_annotated.txt"), sep = "\t")
+
+  DE_tx <- annotated %>% dplyr::filter(Regulation != "Unchanged") %>% arrange(padj)
+  fwrite(DE_tx, file.path(output_dir_base, "only_DE_results_annotated.txt"), sep = "\t")
+
+  fwrite(annotated[grepl("^BambuTx", annotated$rn), ], file.path(output_dir_base, paste0(comparison_name, "_bambu_txns.txt")), sep = "\t")
+  fwrite(data.frame(Symbol = annotated$Symbol[!is.na(annotated$Symbol)]),
+         file = file.path(output_dir_base, paste0(comparison_name, "_background_txn_list.txt")),
+         sep = "\t", col.names = FALSE)
+  fwrite(data.frame(table(DE_tx$Regulation)), file.path(output_dir_base, paste0(comparison_name, "_DE_txn_counts.txt")), sep = "\t")
+
+  # Volcano plot
+  max_logfc <- 3
+  max_logpadj <- max(3, min(75, ceiling(max(-log10(res_df$padj), na.rm = TRUE))))
+
+  volcano <- ggplot(res_df, aes(x = log2FoldChange, y = -log10(padj), color = Regulation)) +
+    geom_point(alpha = 0.7, size = 0.4) +
+    geom_vline(xintercept = c(-log2fc_cutoff, log2fc_cutoff), linetype = "dashed") +
+    geom_hline(yintercept = -log10(padj_cutoff), linetype = "dashed") +
+    scale_color_manual(values = c("Up" = "#00B2A9", "Down" = "#4682B4", "Unchanged" = "gray")) +
+    xlim(-max_logfc, max_logfc) + ylim(0, max_logpadj) +
+    theme_bw() + ggtitle(comparison_name) +
+    annotate("text", x = max_logfc - 2, y = max_logpadj, label = sum(res_df$Regulation == "Up", na.rm = TRUE), color = "#00B2A9", size = 4, fontface = "bold") +
+    annotate("text", x = -max_logfc + 2, y = max_logpadj, label = sum(res_df$Regulation == "Down", na.rm = TRUE), color = "#4682B4", size = 4, fontface = "bold") +
+    annotate("text", x = 0, y = max_logpadj, label = paste0("", sum(res_df$Regulation != "Unchanged", na.rm = TRUE)), color = "gray20", size = 2, fontface = "italic") +
+    annotate("text", x = max_logfc-2, y = 0.5, label = paste0("", sum(res_df$Regulation == "Unchanged", na.rm = TRUE)), color = "gray20", size = 2, fontface = "italic") +
+    guides(color = guide_legend(reverse = TRUE))
+
+  ggsave(file.path(output_dir_base, paste0(comparison_name, "_Volcano_no_labels_highres.png")), volcano, dpi = 600, width = 6, height = 6)
+  
+  
+  top_tx <- DE_tx %>% dplyr::filter(!str_detect(rn, "Bambu*")) %>% arrange(padj) %>% filter(Txn_name %in% selected_labels)
+  volcano_labeled <- volcano +
+    geom_text_repel(data = top_tx, aes(label = Txn_name),
+                     size = 2, force = 1, force_pull = 1, max.overlaps = Inf,
+                     box.padding = 0.9, nudge_y = 0.3)
+  
+  
+  
+  ggsave(file.path(output_dir_base, paste0(comparison_name, "_Volcano_top30_labeled_highres.png")), volcano_labeled, dpi = 600, width = 6, height = 6)
+
+  cairo_pdf(file.path(output_dir_base, paste0(comparison_name, "_Volcano_no_labels.pdf")), 4, 3)
+  print(volcano)
+  dev.off()
+
+  cairo_pdf(file.path(output_dir_base, paste0(comparison_name, "_Volcano_labeled.pdf")), 4, 3)
+  print(volcano_labeled)
+  dev.off()
+
+  # Heatmaps
+  library(ComplexHeatmap)
+  library(circlize)
+  top_n <- 50
+  top_tx_heatmap <- DE_tx %>% filter(!is.na(Symbol)) %>% arrange(padj) %>%
+    distinct(Symbol, .keep_all = TRUE) %>% slice_head(n = top_n)
+  
+  heatmap_matrix_top <- norm_counts[rownames(norm_counts) %in% top_tx_heatmap$rn, ]
+  rownames(heatmap_matrix_top) <- top_tx_heatmap$Symbol[match(rownames(heatmap_matrix_top), top_tx_heatmap$rn)]
+
+  condition_levels <- levels(stimulus)
+  palette_colors <- brewer.pal(max(3, length(condition_levels)), "Set2")[1:length(condition_levels)]
+  condition_colors <- setNames(palette_colors, condition_levels)
+  ha_col <- HeatmapAnnotation(Condition = stimulus, col = list(Condition = condition_colors))
+
+  ht1 <- Heatmap(heatmap_matrix_top, name = "NormCounts", top_annotation = ha_col,
+                 cluster_rows = TRUE, cluster_columns = TRUE, show_row_names = TRUE,
+                 column_names_gp = gpar(fontsize = 8), row_names_gp = gpar(fontsize = 6),
+                 col = colorRamp2(c(min(heatmap_matrix_top), median(heatmap_matrix_top), max(heatmap_matrix_top)),
+                                  c("navy", "white", "firebrick")))
+
+  png(file.path(output_dir_base, paste0(comparison_name, "_Top50_Heatmap_highres.png")), width = 2400, height = 3300, res = 300)
+  draw(ht1, heatmap_legend_side = "right")
+  dev.off()
+
+  heatmap_all_matrix <- norm_counts[rownames(norm_counts) %in% rownames(counts_filtered), ]
+  heatmap_all_matrix_z <- t(scale(t(heatmap_all_matrix)))
+  ht2 <- Heatmap(heatmap_all_matrix_z, name = "Zscore", top_annotation = ha_col,
+                 cluster_rows = TRUE, cluster_columns = TRUE, show_row_names = FALSE,
+                 column_names_gp = gpar(fontsize = 8),
+                 col = colorRamp2(c(-2, 0, 2), c("blue", "white", "red")))
+
+  png(file.path(output_dir_base, paste0(comparison_name, "_AllClustering_Heatmap_highres.png")), width = 2400, height = 3300, res = 300)
+  draw(ht2, heatmap_legend_side = "right")
+  dev.off()
+} 
+```
+
+```{r}
+dir.create("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4")
+
+analisis_lista <- list(
+  list(
+    comparison_name = "Npl_Fem_vs_Male",
+    input_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/Npl_Fem_vs_Male/counts_transcript.txt",
+    colnames_counts_raw = c("1_MCN", "2_MCN", "3_MCN","1_FCN", "2_FCN", "3_FCN"),
+    selected_columns = 3:8,
+    stimulus = factor(c("Male","Male","Male","Fem","Fem","Fem")),
+    reference_level = "Male",
+    contrast_group = c("stimulus", "Fem", "Male"),
+    annotation_file = "/media/administrator/Storage_1/JPS/reference/table_gene_name_txn_id_and_type.txt",
+    output_dir_base = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/",
+    #batch_vector = factor(c("Batch1","Batch2", "Batch3","Batch1","Batch2","Batch3")),
+    min_counts = 20,
+    min_samples = 3,
+    padj_cutoff = 0.05,
+    log2fc_cutoff = 0.6,
+    top_txns = 10,
+    selected_labels = c("Camk2a-201","Homer1-201","Gabra1-201","Homer3-202","Ntrk2-203","Sema5a-201","Syt12-201","Itgb1-202","Shank1-203")
+  
+  ))
+
+for (params in analisis_lista) {
+  do.call(run_deseq_analysis_tx, params)
+}
+```
+
+#Gráficos de ranking de expresión
+
+```{r}
+library(data.table)
+mtrx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/norm_deseq2_count_matrix_annotated.txt")
+
+npl <- mtrx %>% dplyr::select(Txn_name,`1_FCN`,`2_FCN`,`3_FCN`) %>%
+                mutate(average_exp=rowMeans(dplyr::select(., -Txn_name),), na.rm = TRUE) %>%
+                arrange(desc(average_exp)) %>%
+                mutate(ranking = row_number())
+
+library(dplyr)
+library(ggplot2)
+
+# Supongamos que tu tabla se llama npl y tiene una columna "average_exp"
+# Creamos una columna ranking (1 hasta n filas, ordenadas por average_exp)
+
+npl_ranked <- npl %>%
+  arrange(average_exp) %>%
+  mutate(ranking = row_number())
+
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+
+# Ordenar por expresión y crear ranking
+npl_ranked <- npl %>%
+  arrange(average_exp) %>%
+  mutate(ranking = row_number())
+
+# Número total de filas
+n_total <- nrow(npl_ranked)
+selected_labels <- c("Camk2a-201","Homer1-201","Gabra1-201","Homer3-202","Ntrk2-203","Sema5a-201","Syt12-201","Itgb1-202","Shank1-203")
+
+
+# Gráfico con etiquetas para los 50 de mayor expresión
+npl_ranked_plot <- ggplot(npl_ranked, aes(x = ranking, y = log10(average_exp))) +
+  geom_point(color = "#00B2A9", size = 1, alpha = 0.7) +
+  geom_text_repel(
+    #data = npl_ranked %>% filter(ranking > n_total - 50),  # top 50 mayor expresión
+    data = npl_ranked %>% filter(Txn_name %in% selected_labels),  # top 50 mayor expresión
+    aes(label = Txn_name),
+    size = 2,
+    max.overlaps = Inf,
+    box.padding = 0.9,
+    point.padding = 0.9,
+    segment.color = "grey50"
+  ) +
+  labs(
+    x = "Expression rank",
+    y = "Mean expression",
+    title = "Expression in Female Npl samples"
+  ) +
+  ylim(0,6)+
+  theme_classic()
+
+print(npl_ranked_plot)
+
+#--------------------------------------------------------------------------------------------------------------
+
+
+smt <- mtrx %>% dplyr::select(Txn_name,`1_MCN`,`2_MCN`,`3_MCN`) %>%
+                mutate(average_exp=rowMeans(dplyr::select(., -Txn_name),), na.rm = TRUE) %>%
+                arrange(desc(average_exp)) %>%
+                mutate(ranking = row_number())
+
+library(dplyr)
+library(ggplot2)
+
+# Supongamos que tu tabla se llama smt y tiene una columna "average_exp"
+# Creamos una columna ranking (1 hasta n filas, ordenadas por average_exp)
+
+smt_ranked <- smt %>%
+  arrange(average_exp) %>%
+  mutate(ranking = row_number())
+
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+
+# Ordenar por expresión y crear ranking
+smt_ranked <- smt %>%
+  arrange(average_exp) %>%
+  mutate(ranking = row_number())
+
+# Número total de filas
+n_total <- nrow(smt_ranked)
+selected_labels <- c("Camk2a-201","Homer1-201","Gabra1-201","Homer3-202","Ntrk2-203","Sema5a-201","Syt12-201","Itgb1-202","Shank1-203")
+
+# Gráfico con etiquetas para los 50 de mayor expresión
+smt_ranked_plot <- ggplot(smt_ranked, aes(x = ranking, y = log10(average_exp))) +
+  geom_point(color = "#4682B4", size = 1, alpha = 0.7) +
+  geom_text_repel(
+    #data = npl_ranked %>% filter(ranking > n_total - 50),  # top 50 mayor expresión
+    data = npl_ranked %>% filter(Txn_name %in% selected_labels),  # top 50 mayor expresión
+    aes(label = Txn_name),
+    size = 2,
+    max.overlaps = Inf,
+    box.padding = 0.9,
+    point.padding = 0.9,
+    segment.color = "grey50"
+  ) +
+  labs(
+    x = "Expression rank",
+    y = "Mean expression",
+    title = "Expression in Male soma samples"
+  ) +
+  ylim(0,6)+
+  theme_classic()
+
+print(smt_ranked_plot)
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/expression_rank_npl.pdf")), npl_ranked_plot, dpi = 600, width = 4, height = 3)
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/expression_rank_smt.pdf")), smt_ranked_plot, dpi = 600, width = 4, height = 3)
+```
+
+#Heatmaps usando la matriz de expresión
+
+```{r}
+
+DE_enrich_txns<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/only_DE_results_annotated.txt")
+  
+sort(unique(DE_enrich_txns$Txn_name))
+
+#Matriz con todas las replicas
+mtrx_2 <- mtrx %>% dplyr::select(Txn_name,`1_MCN`,`2_MCN`,`3_MCN`,`1_FCN`,`2_FCN`,`3_FCN`) %>%
+                   filter(Txn_name %in% sort(unique(DE_enrich_txns$Txn_name))) %>%
+                   filter(Txn_name != "") %>%
+                   arrange(Txn_name) %>%
+                   tibble::column_to_rownames(var = colnames(.)[1]) %>%  
+                   as.matrix() 
+
+mat_z <- t(scale(t(mtrx_2))) 
+                   
+library(ComplexHeatmap)
+
+# ---- 2) Crear un Heatmap ----
+Heatmap(
+  mat_z,
+  name = "Expression",                  # título de la barra de color
+  col = colorRampPalette(c("navy","white","firebrick3"))(100), # colores
+  cluster_rows = TRUE,                 # clúster en filas
+  cluster_columns = TRUE,              # clúster en columnas
+  show_row_names = TRUE,               # mostrar nombres de genes
+  show_column_names = TRUE,            # mostrar nombres de muestras
+  column_title = "",
+  row_title = "",
+  heatmap_legend_param = list(
+    title = "level",
+    legend_height = unit(4, "cm")
+  )
+)
+
+#Matriz average
+
+npl <- npl %>% filter(Txn_name!="")
+smt <- smt %>% filter(Txn_name!="")
+
+mat_exp <-merge(npl,smt,by.x="Txn_name",by.y="Txn_name")
+mat_exp <- mat_exp %>%  dplyr::select(Txn_name,average_exp.x,average_exp.y) %>%
+                        filter(Txn_name %in% sort(unique(DE_enrich_txns$Txn_name))) %>% 
+                        arrange(desc(average_exp.x)) %>%
+                        dplyr::slice(-(1:15)) %>% 
+                        arrange(Txn_name) %>%
+                        tibble::column_to_rownames(var = colnames(.)[1]) %>%  
+                        as.matrix() %>%
+                        log10()
+
+heatmap_npl_smt <-   Heatmap(
+                      mat_exp,
+                      name = "Expression",                  # título de la barra de color
+                      col = colorRampPalette(c("navy","white","firebrick3"))(100), # colores
+                      cluster_rows = FALSE,                 # clúster en filas
+                      cluster_columns = TRUE,              # clúster en columnas
+                      show_row_names = TRUE,               # mostrar nombres de genes
+                      show_column_names = TRUE,            # mostrar nombres de muestras
+                      column_title = "",
+                      row_title = "",
+                      row_names_gp = grid::gpar(fontsize = 3), 
+                      heatmap_legend_param = list(
+                        title = "level",
+                        legend_height = unit(4, "cm")
+                      )
+                    )
+
+cairo_pdf((paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/heatmap.pdf")), width = 1.5, height = 40)
+print(heatmap_npl_smt)
+dev.off()
+
+#heatmap log2fc
+DE_enrich_txns<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated.txt")
+DE_enrich_txns$Comparison <- "Npl_Fem_vs_Male" 
+DE_enrich_txns$Sex <- "Male" 
+de_txn <- DE_enrich_txns %>% dplyr::select(Txn_name,log2FoldChange) %>%
+                             filter(Txn_name!= "") %>%
+                             arrange((Txn_name)) %>%
+                             mutate(Gene_name = str_extract(Txn_name, "^[^-]+")) %>%
+                             group_by(Gene_name) %>%
+                             filter(n() > 1) %>%   # conserva solo los grupos con más de 1 fila
+                             ungroup() %>% 
+                             dplyr::select(Txn_name,log2FoldChange) %>%
+                             tibble::column_to_rownames(var = colnames(.)[1]) %>%  
+                             as.matrix()
+  
+heatmap_npl_smt <-   Heatmap(
+                      de_txn,
+                      name = "Expression",                  # título de la barra de color
+                      col = colorRampPalette(c("navy","white","firebrick3"))(100), # colores
+                      cluster_rows = FALSE,                 # clúster en filas
+                      cluster_columns = TRUE,              # clúster en columnas
+                      show_row_names = TRUE,               # mostrar nombres de genes
+                      show_column_names = TRUE,            # mostrar nombres de muestras
+                      column_title = "",
+                      row_title = "",
+                      row_names_gp = grid::gpar(fontsize = 3), 
+                      heatmap_legend_param = list(
+                        title = "level",
+                        legend_height = unit(4, "cm")
+                      )
+                    )
+
+
+print(heatmap_npl_smt)
+
+cairo_pdf((paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/heatmap_log2fc.pdf")), width = 1.5, height = 20)
+print(heatmap_npl_smt)
+dev.off()
+```
+
+
+#Heatmaps por vías de interés
+
+```{r ESTA ES LA FINAL ESTA FUNCIONANDO!!!}
+generate_txn_heatmaps <- function(
+  all_comparison = DE_enrich_txns,
+  query_genes,
+  output_dir,
+  selected_comparisons,
+  pdf_width,
+  pdf_height,
+  lfc_range = c(-2, 2)
+) {
+  library(tidyverse)
+  library(ComplexHeatmap)
+  library(circlize)
+  library(RColorBrewer)
+  library(grid)
+  
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+
+  # Filtra comparaciones si se entrega un subconjunto
+  if (!is.null(selected_comparisons)) {
+    all_comparison <- all_comparison %>% filter(Comparison %in% selected_comparisons)
+  }
+
+  # Filtrar y preparar tabla
+  all_comparison_filt <- all_comparison %>%
+    filter(Symbol %in% query_genes$Gene) %>%
+    group_by(Symbol, Txn_name, Comparison) %>%
+    summarize(log2FoldChange = mean(log2FoldChange), padj = mean(padj), .groups = "drop") %>%
+    mutate(FC = 2^log2FoldChange)
+
+  all_comparison_filt$Comparison <- factor(all_comparison_filt$Comparison,
+                                           levels = rev(unique(all_comparison_filt$Comparison)))
+
+  # Matrices
+  heatmap_matrix <- all_comparison_filt %>%
+    dplyr::select(Txn_name, Comparison, log2FoldChange) %>%
+    pivot_wider(names_from = Txn_name, values_from = log2FoldChange) %>%
+    column_to_rownames("Comparison") %>%
+    as.matrix() %>%
+    { .[is.na(.)] <- 0; pmax(pmin(., lfc_range[2]), lfc_range[1]) }
+
+  padj_matrix <- all_comparison_filt %>%
+    dplyr::select(Txn_name, Comparison, padj) %>%
+    pivot_wider(names_from = Txn_name, values_from = padj) %>%
+    column_to_rownames("Comparison") %>%
+    as.matrix()
+
+  # Orden de filas por grupo
+  row_group_ordered <- factor(
+    all_comparison$Sex[match(rownames(heatmap_matrix), all_comparison$Comparison)],
+    levels = c("Female", "Male", "Control", "Stress")
+  )
+  row_info <- data.frame(
+    rowname = rownames(heatmap_matrix),
+    group = row_group_ordered,
+    stringsAsFactors = FALSE
+  ) %>%
+    mutate(comparison_number = as.numeric(str_extract(rowname, "(?<=_)[0-9]+"))) %>%
+    arrange(group, comparison_number) %>%
+    dplyr::select(-comparison_number)
+
+  # Paleta de colores para sub_term
+  unique_subterm <- unique(query_genes$sub_term)
+  all_colors <- c(brewer.pal(9, "Set1"), brewer.pal(8, "Dark2"), brewer.pal(8, "Set2"))
+  subterm_colors <- setNames(rep(all_colors, length.out = length(unique_subterm)), unique_subterm)
+
+  sex_colors <- c("Female"="#9867c5","Male"="#1f78b4","Control"="#A4E899","Stress"="#EEE135")
+
+  # Loop por categoría funcional
+  for (cat in unique(query_genes$Term)) {
+    genes_in_cat <- query_genes$Gene[query_genes$Term == cat]
+    txns_in_cat <- all_comparison_filt %>%
+      filter(Symbol %in% genes_in_cat) %>%
+      pull(Txn_name) %>%
+      unique() %>%
+      intersect(colnames(heatmap_matrix))
+
+    if (length(txns_in_cat) == 0) next
+
+    sub_pval_matrix <- padj_matrix[row_info$rowname, txns_in_cat, drop = FALSE]
+
+    # Anotación superior (sub_term)
+    table_for_sub <- all_comparison_filt %>%
+      filter(Txn_name %in% txns_in_cat) %>%
+      left_join(query_genes, by = c("Symbol" = "Gene")) %>%
+      distinct(Txn_name, sub_term)
+
+    sub_vector <- factor(table_for_sub$sub_term)
+    names(sub_vector) <- table_for_sub$Txn_name
+
+    top_annot <- HeatmapAnnotation(
+      sub_term = sub_vector,
+      col = list(sub_term = subterm_colors),
+      annotation_name_side = "left",
+      show_annotation_name = TRUE
+    )
+
+    # Agrupación por Symbol
+    column_groups <- all_comparison_filt %>%
+      filter(Txn_name %in% txns_in_cat) %>%
+      distinct(Txn_name, Symbol) %>%
+      deframe() %>%
+      factor()
+
+    # Dot function para padj
+    dot_fun <- function(j, i, x, y, width, height, fill) {
+      if (!is.na(sub_pval_matrix[i, j]) && sub_pval_matrix[i, j] < 0.05) {
+        grid.points(x = x, y = y, pch = 21, gp = gpar(fill = "white", col = "black"), size = unit(2.5, "mm"))
+      }
+    }
+
+    # Generar heatmap
+    ordered_txns <- sort(names(sub_vector))  # orden alfabético de los transcritos
+    ht <- Heatmap(
+      heatmap_matrix[, ordered_txns, drop = FALSE],
+      name = "log2FC",
+      col = colorRamp2(c(lfc_range[1], 0, lfc_range[2]), c("blue", "white", "red")),
+      cluster_rows = FALSE,
+      cluster_columns = FALSE,
+      show_column_names = TRUE,
+      show_row_names = TRUE,
+      column_names_rot = 90,
+      column_split = column_groups,
+      column_gap = unit(2, "mm"),
+      column_names_gp = gpar(fontsize = 7),
+      row_names_gp = gpar(fontsize = 9),
+      column_title = cat,
+      row_split = factor(row_info$group, levels = c("Female", "Male", "Control", "Stress")),
+      row_gap = unit(5, "mm"),
+      row_title_gp = gpar(col = sex_colors),
+      top_annotation = top_annot,
+      cell_fun = dot_fun
+    )
+
+    # Guardar PDF
+    pdf(file.path(output_dir, paste0("heatmap_", cat, ".pdf")), width = pdf_width, height = pdf_height)
+    draw(ht, heatmap_legend_side = "right")
+    dev.off()
+  }
+}
+
+```
+
+```{r}
+generate_txn_heatmaps(
+  query_genes = fread("/media/administrator/Storage_1/JPS_2/automated/11_Gene_query_Heatmaps/translated_lists/synaptic_genes_en.txt"),
+  selected_comparisons = c("Npl_Fem_vs_Male"),
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/",
+  pdf_width=18,
+  pdf_height=1.5,
+  lfc_range = c(-2, 2)
+)
+```
+
+# Coordenadas y análisis de 3'UTRs
+
+```{r}
+library(rtracklayer)
+library(RMariaDB)
+library(Guitar)
+#Carga la base de datos de transcritos almacenada previamente
+rn7_ens_txdb <- loadDb("/media/administrator/Storage_1/JPS_2/automated/20_F_m6A_Guitar/txdb_rn7_ens.sqlite")
+rn7_ens_txdb
+
+columns(rn7_ens_txdb)
+# read genomic features
+gen <- c("ENSRNOG00000018712")
+p<- AnnotationDbi::select(rn7_ens_txdb,
+                          keys=gen, 
+                          column=c("GENEID","TXID","TXNAME","TXCHROM","TXSTART","TXEND","TXSTRAND","TXTYPE"), 
+                          keytype = "GENEID")
+# 
+txdf <- select(rn7_ens_txdb,
+               keys=keys(rn7_ens_txdb, "GENEID"),
+               columns=c("GENEID","TXNAME","SYMBOL"),
+               keytype="GENEID")
+```
+
+
+```{r}
+# Paquetes
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(GenomicRanges)
+
+#Carga la base de datos de transcritos almacenada previamente
+rn7_ens_txdb <- loadDb("/media/administrator/Storage_1/JPS_2/automated/20_F_m6A_Guitar/txdb_rn7_ens.sqlite")
+rn7_ens_txdb
+
+ebt <- exonsBy(rn7_ens_txdb, by="tx",use.names = TRUE)[txs$ENSRNOG00000018712$tx_id]
+
+# ---- 1) Tabla larga: un registro por exon x transcrito ----
+exon_long <- map2_df(ebt, names(ebt), ~{
+  gr <- .x
+  tibble(
+    transcript = .y,
+    exon_id   = mcols(gr)$exon_id %||% NA,
+    exon_name = mcols(gr)$exon_name %||% NA,
+    exon_rank = mcols(gr)$exon_rank %||% NA,
+    seqnames  = as.character(GenomeInfoDb::seqnames(gr)),
+    start     = start(gr),
+    end       = end(gr),
+    strand    = as.character(strand(gr))
+  )
+})
+
+# ---- 2) Definir clave de exón robusta ----
+# Prioridad: exon_name > exon_id > coordenadas (por si faltan nombres/IDs)
+exon_long <- exon_long %>%
+  mutate(
+    exon_key = dplyr::coalesce(
+      ifelse(nchar(exon_name %||% "") > 0, exon_name, NA_character_),
+      as.character(exon_id),
+      paste0(seqnames, ":", start, "-", end, "(", strand, ")")
+    )
+  ) %>%
+  distinct(transcript, exon_key, .keep_all = TRUE)  # por si algún exón se repite
+
+# ---- 3) En cuántas variantes aparece cada exón ----
+exon_long <- exon_long %>%
+  add_count(exon_key, name = "n_transcripts") %>%
+  arrange(exon_key, transcript)
+
+# ---- 4) Exones únicos por variante ----
+unique_exons <- exon_long %>%
+  dplyr::filter(n_transcripts == 1) %>%
+  arrange(transcript, exon_rank)
+
+# Tabla resumen: para cada transcrito, lista de exones únicos
+uniques_by_tx <- unique_exons %>%
+  group_by(transcript) %>%
+  summarise(unique_exons = paste0(exon_key, collapse = ", "),
+            n_unique = dplyr::n(), .groups = "drop")
+
+# (Opcional) Ver solo transcript -> exones únicos
+uniques_by_tx
+
+# ---- 5) Matriz de presencia/ausencia (exones x transcritos) ----
+presence_matrix <- exon_long %>%
+  transmute(exon_key, transcript, present = 1L) %>%
+  distinct() %>%
+  tidyr::pivot_wider(names_from = transcript, values_from = present, values_fill = 0)
+
+
+fwrite(presence_matrix,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/camk2a_exons_splice_variants.txt")
+
+exon_long <- exon_long %>%
+  mutate(exon_length = end - start + 1L)
+
+gtf <- fread("/media/administrator/Storage_1/JPS/reference/table_gene_name_txn_id_and_type.txt")
+
+exon_long_ann <- merge(exon_long,gtf,by.x="transcript",by.y="Txn_id")
+```
+
+```{r}
+rn7_txlens <- transcriptLengths(rn7_ens_txdb, with.cds_len=TRUE,
+                                              with.utr5_len=TRUE,
+                                              with.utr3_len=TRUE)
+
+DE_enrich_txns<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated.txt")
+
+gtf <- fread("/media/administrator/Storage_1/JPS/reference/table_gene_name_txn_id_and_type.txt")
+
+rn7_txlens_ann<- merge(rn7_txlens,gtf,by.x="tx_name",by.y="Txn_id")
+
+rn7_txlens_ann_DE <- merge(rn7_txlens_ann,DE_enrich_txns,by.x="tx_name",by.y="rn",all.x=T)
+```
+
+```{r}
+library(dplyr)
+
+annotate_splice_variant_len <- function(df, len_col = utr3_len) {
+  len_col <- rlang::ensym(len_col)
+
+  df %>%
+    mutate(
+      # Consideramos válidos sólo los > 0
+      .len_nz = ifelse(!is.na(!!len_col) & !!len_col > 0, !!len_col, NA_real_)
+    ) %>%
+    group_by(gene_id) %>%
+    mutate(
+      .min_nz = suppressWarnings(min(.len_nz, na.rm = TRUE)),
+      .max_nz = suppressWarnings(max(.len_nz, na.rm = TRUE)),
+      .n_nz   = sum(!is.na(.len_nz)),   # cuántas isoformas > 0
+      splice_variant_len = case_when(
+        is.na(.len_nz) ~ "no 3'UTR",
+        .n_nz == 1 ~ "unique",
+        .len_nz == .max_nz ~ "long",
+        .len_nz == .min_nz ~ "short",
+        .len_nz > .min_nz & .len_nz < .max_nz ~ "middle",
+        TRUE ~ "no"
+      )
+    ) %>%
+    ungroup() %>%
+    dplyr::select(-.len_nz, -.min_nz, -.max_nz, -.n_nz)
+}
+
+# --- Ejemplo ---
+df <- tibble::tribble(
+  ~gene_id, ~tx_name, ~utr3_len,
+  "geneA",  "tx1",     0,
+  "geneA",  "tx2",   100,
+  "geneA",  "tx3",   250,
+  "geneA",  "tx4",   500,
+  "geneB",  "tx5",     0,
+  "geneB",  "tx6",   200,
+  "geneC",  "tx7",     0,
+  "geneC",  "tx8",     0
+)
+
+annotate_splice_variant_len(df)
+
+rn7_txlens_ann_DE_sv <- annotate_splice_variant_len(rn7_txlens_ann_DE)
+
+
+rn7_txlens_ann_DE_sv_2 <- rn7_txlens_ann_DE_sv %>%
+                                    dplyr::filter(if_all(everything(), ~ !is.na(.)))
+fwrite(rn7_txlens_ann_DE_sv_2, "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/transcripts_lengths_and_log2fc.txt",sep="\t")
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(ggpubr)
+library(purrr)     # para map_dfr
+library(tibble)
+
+# 1) Datos limpios + niveles ordenados
+df <- rn7_txlens_ann_DE_sv_2 %>%
+  dplyr::filter(!is.na(Regulation),
+                !is.na(utr5_len),
+                is.finite(utr5_len),
+                utr5_len > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(Regulation = factor(Regulation, levels = c("Down","Unchanged","Up")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$Regulation))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Down","Up"),
+  c("Down","Unchanged"),
+  c("Up","Unchanged")
+)
+
+ymax <- max(log10(df$utr5_len), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(Regulation == g1) %>% dplyr::pull(utr5_len) %>% log10()
+  x2 <- df %>% dplyr::filter(Regulation == g2) %>% dplyr::pull(utr5_len) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(Regulation) %>%
+  dplyr::summarise(mediana_log10 = median(log10(utr5_len), na.rm = TRUE), .groups = "drop")
+
+# 3) Plot
+violin_plot_5utr_enrich <-
+  ggplot(df, aes(x = Regulation, y = log10(utr5_len), fill = Regulation)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values=c("Down"="#4682B4", "Up"="#00B2A9", "Unchanged"="gray20"))+
+  labs(x = "Regulation", y = "log10(5'UTR length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = Regulation, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = Regulation, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+violin_plot_5utr_enrich
+
+#--------------------------------------------------------
+
+# 1) Datos limpios + niveles ordenados
+df <- rn7_txlens_ann_DE_sv_2 %>%
+  dplyr::filter(!is.na(Regulation),
+                !is.na(utr3_len),
+                is.finite(utr3_len),
+                utr3_len > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(Regulation = factor(Regulation, levels = c("Down","Unchanged","Up")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$Regulation))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Down","Up"),
+  c("Down","Unchanged"),
+  c("Up","Unchanged")
+)
+
+ymax <- max(log10(df$utr3_len), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(Regulation == g1) %>% dplyr::pull(utr3_len) %>% log10()
+  x2 <- df %>% dplyr::filter(Regulation == g2) %>% dplyr::pull(utr3_len) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(Regulation) %>%
+  dplyr::summarise(mediana_log10 = median(log10(utr3_len), na.rm = TRUE), .groups = "drop")
+
+# 3) Plot
+violin_plot_3utr_enrich <-
+  ggplot(df, aes(x = Regulation, y = log10(utr3_len), fill = Regulation)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  labs(x = "Regulation", y = "log10(3'UTR length)", fill = NULL) +
+  scale_fill_manual(values=c("Down"="#4682B4", "Up"="#00B2A9", "Unchanged"="gray20"))+
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = Regulation, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = Regulation, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+violin_plot_3utr_enrich
+
+#---------------------------------------------------------------------------------------
+# 1) Datos limpios + niveles ordenados
+df <- rn7_txlens_ann_DE_sv_2 %>%
+  dplyr::filter(!is.na(Regulation),
+                !is.na(cds_len),
+                is.finite(cds_len),
+                cds_len > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(Regulation = factor(Regulation, levels = c("Down","Unchanged","Up")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$Regulation))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Down","Up"),
+  c("Down","Unchanged"),
+  c("Up","Unchanged")
+)
+
+ymax <- max(log10(df$cds_len), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(Regulation == g1) %>% dplyr::pull(cds_len) %>% log10()
+  x2 <- df %>% dplyr::filter(Regulation == g2) %>% dplyr::pull(cds_len) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(Regulation) %>%
+  dplyr::summarise(mediana_log10 = median(log10(cds_len), na.rm = TRUE), .groups = "drop")
+
+# 3) Plot
+violin_plot_cds_utr_enrich <-
+  ggplot(df, aes(x = Regulation, y = log10(cds_len), fill = Regulation)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  labs(x = "Regulation", y = "log10(CDS length)", fill = NULL) +
+  scale_fill_manual(values=c("Down"="#4682B4", "Up"="#00B2A9", "Unchanged"="gray20"))+
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = Regulation, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = Regulation, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+violin_plot_cds_utr_enrich
+
+
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/violin_plot_5utr.pdf")), width = 7, height = 5)
+print(violin_plot_5utr_enrich)
+dev.off()
+
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/violin_plot_3utr.pdf")), width = 7, height = 5)
+print(violin_plot_3utr_enrich)
+dev.off()
+
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/violin_plot_cds_utr.pdf")), width = 7, height = 5)
+print(violin_plot_cds_utr_enrich)
+dev.off()
+
+
+
+rn7_txlens_ann_DE_sv_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/transcripts_lengths_and_log2fc.txt",sep="\t")
+
+# 1) Datos limpios + niveles ordenados
+df <- rn7_txlens_ann_DE_sv_2 %>%
+  dplyr::filter(!is.na(Regulation),
+                !is.na(tx_len),
+                is.finite(tx_len),
+                tx_len > 0) %>%               # evita -Inf en log10
+  dplyr::mutate(Regulation = factor(Regulation, levels = c("Down","Unchanged","Up")))
+
+# Verifica tamaños por grupo (>= 2)
+print(table(df$Regulation))
+
+# 2) Comparaciones y cómputo manual de p-values (Wilcoxon rank-sum)
+comps <- list(
+  c("Down","Up"),
+  c("Down","Unchanged"),
+  c("Up","Unchanged")
+)
+
+ymax <- max(log10(df$tx_len), na.rm = TRUE)
+
+p_df <- purrr::map_dfr(seq_along(comps), function(i){
+  g1 <- comps[[i]][1]; g2 <- comps[[i]][2]
+  x1 <- df %>% dplyr::filter(Regulation == g1) %>% dplyr::pull(tx_len) %>% log10()
+  x2 <- df %>% dplyr::filter(Regulation == g2) %>% dplyr::pull(tx_len) %>% log10()
+
+  wt <- tryCatch(
+    wilcox.test(x1, x2, exact = FALSE, correct = TRUE),  # robusto para n grande/empates
+    error = function(e) NULL
+  )
+
+  tibble(
+    group1 = g1,
+    group2 = g2,
+    p = if (is.null(wt)) NA_real_ else wt$p.value,
+    y.position = c(ymax*1.05, ymax*1.12, ymax*1.19)[i]
+  )
+}) %>%
+  dplyr::mutate(
+    p.adj = p.adjust(p, method = "BH"),
+    p.adj.signif = cut(
+      p.adj,
+      breaks = c(-Inf, 1e-4, 1e-3, 1e-2, 5e-2, Inf),
+      labels = c("****","***","**","*","ns"),
+      right = TRUE
+    )
+  )
+
+# (Opcional) Medianas por grupo para mostrar en el gráfico
+med_tbl <- df %>%
+  dplyr::group_by(Regulation) %>%
+  dplyr::summarise(mediana_log10 = median(log10(tx_len), na.rm = TRUE), .groups = "drop")
+
+# 3) Plot
+violin_plot_txnlength_enrich <-
+  ggplot(df, aes(x = Regulation, y = log10(tx_len), fill = Regulation)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = "black", linewidth = 0.6) +
+  geom_boxplot(width = 0.15, outlier.shape = NA, linewidth = 0.6, color = "black") +
+  scale_fill_manual(values=c("Down"="#4682B4", "Up"="#00B2A9", "Unchanged"="gray20"))+
+  labs(x = "Regulation", y = "log10(tx length)", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank()) +
+  # Global no paramétrico
+  stat_compare_means(method = "kruskal.test", label = "p.format", label.y = ymax*1.35) +
+  # Pares (Wilcoxon) con corrección BH y asteriscos/ns
+  ggpubr::stat_pvalue_manual(p_df, label = "p.adj.signif", tip.length = 0.01) +
+  # (Opcional) mostrar mediana por grupo como punto y etiqueta
+  geom_point(data = med_tbl,
+             aes(x = Regulation, y = mediana_log10),
+             inherit.aes = FALSE, size = 2) +
+  ggrepel::geom_text_repel(
+    data = med_tbl,
+    aes(x = Regulation, y = mediana_log10, label = sprintf("Med=%.2f", mediana_log10)),
+    inherit.aes = FALSE, size = 3, nudge_y = 0.02, min.segment.length = 0
+  ) +
+  coord_cartesian(ylim = c(NA, ymax*1.4))
+
+violin_plot_txnlength_enrich
+
+cairo_pdf(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/violin_plot_txnlength.pdf")), width = 7, height = 5)
+print(violin_plot_txnlength_enrich)
+dev.off()
+
+```
+
+
+
+```{r}
+run_enrichment_analysis_tx <- function(
+  comparison_name,
+  transcripts_file,
+  background_file,
+  output_dir,
+  list_enrich,
+  top_n = 5,
+  distinct_genes = TRUE,
+  reg_labels
+) {
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+  library(tidyverse)
+  library(enrichR)
+  library(viridis)
+  library(forcats)
+  library(ggrepel)
+
+  transcripts_df <- read_tsv(transcripts_file) %>% filter(Symbol != "NA")
+  bkg_df <- read_tsv(background_file, col_names = "x")
+
+  if (!all(c("Up", "Down") %in% names(reg_labels))) {
+    stop("'reg_labels' debe contener nombres para 'Up' y 'Down'")
+  }
+
+  tx_up <- transcripts_df %>% filter(Regulation == "Up")
+  tx_down <- transcripts_df %>% filter(Regulation == "Down")
+
+  if (is.character(list_enrich)) list_enrich <- as.list(list_enrich)
+
+  for (db in list_enrich) {
+    enrichr_up <- tryCatch(enrichr(tx_up$Symbol, databases = db, background = bkg_df$x)[[1]], error = function(e) NULL)
+    enrichr_down <- tryCatch(enrichr(tx_down$Symbol, databases = db, background = bkg_df$x)[[1]], error = function(e) NULL)
+
+    if (is.null(enrichr_up) && is.null(enrichr_down)) {
+      warning("No se encontraron términos enriquecidos para: ", db)
+      next
+    }
+
+    if (!is.null(enrichr_up)) enrichr_up$Regulation <- reg_labels[["Up"]]
+    if (!is.null(enrichr_down)) enrichr_down$Regulation <- reg_labels[["Down"]]
+
+    if (!is.null(enrichr_up) && distinct_genes) {
+      enrichr_up <- enrichr_up %>% distinct(Genes, .keep_all = TRUE)
+    }
+    if (!is.null(enrichr_down) && distinct_genes) {
+      enrichr_down <- enrichr_down %>% distinct(Genes, .keep_all = TRUE)
+    }
+
+    if (!is.null(enrichr_up)) enrichr_up <- enrichr_up %>% filter(!is.na(Term)) %>% slice_head(n = top_n)
+    if (!is.null(enrichr_down)) enrichr_down <- enrichr_down %>% filter(!is.na(Term)) %>% slice_head(n = top_n)
+
+    enrichr_all <- bind_rows(enrichr_down, enrichr_up)
+    enrichr_all$Regulation <- factor(enrichr_all$Regulation, levels = c(reg_labels[["Down"]], reg_labels[["Up"]]))
+
+    enrichr_all$Hits <- sapply(enrichr_all$Genes, function(x) {
+      if (is.na(x) || trimws(x) == "") return(0)
+      length(unlist(strsplit(x, ";|,")))
+    })
+
+    enrichr_all <- enrichr_all %>%
+      mutate(TopGenes = str_split(Genes, "[;,]")) %>%
+      mutate(Label = sapply(TopGenes, function(x) paste(head(x, 4), collapse = ", ")))
+
+    db_output_dir <- file.path(output_dir, gsub(" ", "_", db))
+    dir.create(db_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+    if (!is.null(enrichr_up)) write_tsv(enrichr_up, file.path(db_output_dir, "enrichment_txn_up.tsv"))
+    if (!is.null(enrichr_down)) write_tsv(enrichr_down, file.path(db_output_dir, "enrichment_txn_down.tsv"))
+    write_tsv(enrichr_all, file.path(db_output_dir, "enrichment_all_txn.tsv"))
+
+    max_hits <- max(enrichr_all$Hits, na.rm = TRUE)
+    bubble <- enrichr_all %>%
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)),
+                 color = Regulation, size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+                       size = 1.5, segment.color = NA, box.padding = 0.2,
+                       max.overlaps = Inf, nudge_y = 0.5) +
+      facet_grid(. ~ Regulation) +
+      #scale_color_viridis_c(option = "mako", begin = 0.1, end = 0.85) +
+      scale_colour_manual(values=c("Smt_enriched"="#4682B4", "Npl_enriched"="#00B2A9"))+
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, color = "Regulation", size = "Hits") +
+      coord_cartesian(clip = "off")
+
+    ggsave(file.path(db_output_dir, "bubble_plot_txn.pdf"), bubble, width = 9, height = 4)
+    ggsave(file.path(db_output_dir, "bubble_plot_txn.png"), bubble, width = 9, height = 4, dpi = 600)
+  }
+
+  return(invisible(NULL))
+}
+```
+
+```{r}
+analisis_txn_lista  <- list(
+    list(
+    comparison_name = "Npl_Fem_vs_Male",
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated.txt",
+    background_file = "/media/administrator/Storage_1/JPS_2/automated/09_FM_diff_exp/01_Ctrl_Npl_Fem_vs_Mal/01_Ctrl_Npl_Fem_vs_Mal_background_gene_list.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Enrichment_Results",
+    list_enrich = c("GO_Biological_Process_2025","Reactome_Pathways_2024"),
+    reg_labels = list(Up = "Fem_enriched", Down = "Male_enriched")
+  ))
+  
+for (params in analisis_txn_lista) {
+  do.call(run_enrichment_analysis_tx, params)
+}
+```

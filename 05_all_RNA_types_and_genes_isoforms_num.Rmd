@@ -1,0 +1,2492 @@
+---
+title: "RNA_types_by_samples"
+output: html_document
+date: "2025-12-03"
+author: "JPS"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(ggplot2)
+library(tidyverse)
+library(dplyr)
+library(tidyr)
+
+F_mtrx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+M_mtrx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+
+colnames(F_mtrx)
+
+F_npl <- F_mtrx %>% dplyr::select(Symbol,`1_FCN`,`2_FCN`,`3_FCN`)
+F_npl_2 <- F_mtrx %>% dplyr::select(TXNAME,`1_FCN`,`2_FCN`,`3_FCN`)
+
+
+F_npl_1 <- F_mtrx %>% dplyr::select(Symbol,`1_FCN`) %>%
+                      #filter(`1_FCN`>20) %>%
+                      distinct(Symbol, .keep_all = TRUE)
+
+F_npl_2 <- F_npl_2 %>% dplyr::select(TXNAME,`1_FCN`) %>%
+                      #filter(`1_FCN`>20) %>%
+                      distinct(TXNAME, .keep_all = TRUE)
+
+# Ejemplo: columnas a evaluar
+cols_a_evaluar <- c("1_FCN", "2_FCN", "3_FCN")
+
+resultado <- F_npl %>%
+  # Pasamos de formato "wide" a "long" para trabajar todas las columnas a la vez
+  pivot_longer(
+    cols = all_of(cols_a_evaluar),
+    names_to = "Comparacion",
+    values_to = "Valor"
+  ) %>%
+  group_by(Comparacion) %>%
+  summarise(
+    # 1) Número de filas que cumplen la condición Valor > 20
+    n_splice_variant_cumplen = sum(Valor > 0, na.rm = TRUE),
+    
+    # 2) Número de genes únicos cuyo valor en esa columna es > 20
+    n_genes_unicos_cumplen = n_distinct(Symbol[Valor > 0]),
+    
+    .groups = "drop"
+  )
+
+resultado
+
+resultado$condition <- "F_npl"
+
+
+colnames(F_mtrx)
+F_smt <- F_mtrx %>% dplyr::select(Symbol,`5_FCS`,`2_FCS`,`3_FCS`)
+
+cols_a_evaluar <- c("5_FCS", "2_FCS", "3_FCS")
+
+
+resultado_2 <- F_smt %>%
+  # Pasamos de formato "wide" a "long" para trabajar todas las columnas a la vez
+  pivot_longer(
+    cols = all_of(cols_a_evaluar),
+    names_to = "Comparacion",
+    values_to = "Valor"
+  ) %>%
+  group_by(Comparacion) %>%
+  summarise(
+    # 1) Número de filas que cumplen la condición Valor > 20
+    n_splice_variant_cumplen = sum(Valor > 0, na.rm = TRUE),
+    
+    # 2) Número de genes únicos cuyo valor en esa columna es > 20
+    n_genes_unicos_cumplen = n_distinct(Symbol[Valor > 0]),
+    
+    .groups = "drop"
+  )
+
+resultado_2
+
+resultado_2$condition <- "F_smt"
+
+colnames(M_mtrx)
+M_npl <- M_mtrx %>% dplyr::select(Symbol,`1_MCN`,`2_MCN`,`3_MCN`)
+
+cols_a_evaluar <- c("1_MCN", "2_MCN", "3_MCN")
+
+resultado_3 <- M_npl %>%
+  # Pasamos de formato "wide" a "long" para trabajar todas las columnas a la vez
+  pivot_longer(
+    cols = all_of(cols_a_evaluar),
+    names_to = "Comparacion",
+    values_to = "Valor"
+  ) %>%
+  group_by(Comparacion) %>%
+  summarise(
+    # 1) Número de filas que cumplen la condición Valor > 20
+    n_splice_variant_cumplen = sum(Valor > 0, na.rm = TRUE),
+    
+    # 2) Número de genes únicos cuyo valor en esa columna es > 20
+    n_genes_unicos_cumplen = n_distinct(Symbol[Valor > 0]),
+    
+    .groups = "drop"
+  )
+
+resultado_3
+
+resultado_3$condition <- "M_npl"
+
+colnames(M_mtrx)
+M_smt <- M_mtrx %>% dplyr::select(Symbol,`1_MCS`,`2_MCS`,`3_MCS`)
+
+cols_a_evaluar <- c("1_MCS", "2_MCS", "3_MCS")
+
+resultado_4 <- M_smt %>%
+  # Pasamos de formato "wide" a "long" para trabajar todas las columnas a la vez
+  pivot_longer(
+    cols = all_of(cols_a_evaluar),
+    names_to = "Comparacion",
+    values_to = "Valor"
+  ) %>%
+  group_by(Comparacion) %>%
+  summarise(
+    # 1) Número de filas que cumplen la condición Valor > 20
+    n_splice_variant_cumplen = sum(Valor > 0, na.rm = TRUE),
+    
+    # 2) Número de genes únicos cuyo valor en esa columna es > 20
+    n_genes_unicos_cumplen = n_distinct(Symbol[Valor > 0]),
+    
+    .groups = "drop"
+  )
+
+resultado_4
+
+resultado_4$condition <- "M_smt"
+
+n_genes_isoforms <- rbind(resultado,resultado_2,resultado_3,resultado_4)
+
+
+df_long <- n_genes_isoforms %>%
+  pivot_longer(
+    cols = c(n_genes_unicos_cumplen, n_splice_variant_cumplen),
+    names_to = "Variable",
+    values_to = "Value"
+  )
+
+
+n_genes_isoforms_plots <- ggplot(df_long, aes(x = condition, y = Value, fill = Variable)) +
+                          # Barras con el promedio
+                          stat_summary(
+                            fun = mean,
+                            geom = "bar",
+                            position = position_dodge(width = 0.8),
+                            width = 0.75,
+                            color = "black"
+                          ) +
+                          
+                          # Etiquetas blancas exactas sobre la barra
+                          stat_summary(
+                            fun = mean,
+                            geom = "text",
+                            aes(label = round(..y.., 0)),
+                            position = position_dodge(width = 0.8),
+                            vjust = 1,       # Un poquito arriba de la barra
+                            color = "white",
+                            fontface = "bold",
+                            size = 3
+                          ) +
+                        
+                          theme_minimal(base_size = 14) #+ 
+                          #facet_wrap(~ condition, nrow=1, scales = "free_y")
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/n_genes_isoforms_plots.pdf")), n_genes_isoforms_plots, dpi = 600, width = 5.5, height = 2.5)
+```
+
+```{r}
+
+F_ctrl_npl_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+M_ctrl_npl_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+
+colnames(F_ctrl_npl_vs_smt)
+
+F_npl <- F_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_FCN`,`2_FCN`,`3_FCN`) %>%
+                               mutate(condition="F_npl") %>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+F_npl_long <- F_npl %>%
+  pivot_longer(
+    cols = c(`1_FCN`, `2_FCN`, `3_FCN`),
+    names_to = "sample",
+    values_to = "Value"
+  ) %>% 
+  filter(Value>0)  %>%
+  distinct(TXNAME, .keep_all = TRUE) 
+    
+
+F_smt <- F_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`5_FCS`,`2_FCS`,`3_FCS`) %>%
+                               mutate(condition="F_smt")%>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+
+F_smt_long <- F_smt %>%
+  pivot_longer(
+    cols = c(`5_FCS`,`2_FCS`,`3_FCS`),
+    names_to = "sample",
+    values_to = "Value"
+  )%>% 
+  filter(Value>0)  %>%
+  distinct(TXNAME, .keep_all = TRUE)
+
+M_npl <- M_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_MCN`,`2_MCN`,`3_MCN`) %>%
+                               mutate(condition="M_npl")%>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+
+M_npl_long <- M_npl %>%
+  pivot_longer(
+    cols = c(`1_MCN`,`2_MCN`,`3_MCN`),
+    names_to = "sample",
+    values_to = "Value"
+  )%>% 
+  filter(Value>0)  %>%
+  distinct(TXNAME, .keep_all = TRUE)
+
+M_smt <- M_ctrl_npl_vs_smt %>% dplyr::select(TXNAME,Type,`1_MCS`,`2_MCS`,`3_MCS`) %>%
+                               mutate(condition="M_smt")%>%
+                               mutate(Type = if_else(str_detect(TXNAME, "BambuTx"), "BambuTx", Type))
+
+M_smt_long <- M_smt %>%
+  pivot_longer(
+    cols = c(`1_MCS`,`2_MCS`,`3_MCS`),
+    names_to = "sample",
+    values_to = "Value"
+  )%>% 
+  filter(Value>0)  %>%
+  distinct(TXNAME, .keep_all = TRUE)
+
+
+types_rna <- rbind(F_npl_long,F_smt_long,M_npl_long,M_smt_long)
+fwrite(types_rna,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt")
+
+types_rna_2<- as.data.frame(table(types_rna$Type,types_rna$condition))
+colnames(types_rna_2) <- c("Type","Condition","Value")
+
+
+RNA_plot <- ggplot(types_rna_2, aes(x = Condition, y = Value, fill = Type)) +
+                      geom_bar(stat = "identity",position = position_dodge(width = 0.2)) +
+                      geom_text(aes(label = Value),
+                                position = position_dodge(width = 0.5),
+                                vjust = 1.2,          # desplaza el texto hacia abajo dentro de la barra
+                                color = "white",
+                                fontface = "bold") +
+                      facet_wrap(~Type, scales = "free_y") +
+                      theme_minimal() +
+                      labs(title = "RNAs",
+                           x = "condition",
+                           y = "number of RNAs") +
+                      theme(strip.text = element_text(face = "bold"))
+print(RNA_plot)
+
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/bar_all_RNA_types_plot.pdf")), RNA_plot, width = 7, height = 5)
+
+```
+
+```{r}
+F_npl_rank <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/expression_rank_npl.txt")
+F_smt_rank <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/expression_rank_smt.txt")
+M_npl_rank <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/expression_rank_npl.txt")
+M_smt_rank <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/expression_rank_smt.txt")
+
+F_npl_rank$condition <- "F_npl_rank" 
+F_smt_rank$condition <- "F_smt_rank"
+M_npl_rank$condition <- "M_npl_rank"
+M_smt_rank$condition <- "M_smt_rank"
+
+F_npl_rank <- F_npl_rank %>% arrange(desc(average_exp))# %>% dplyr::slice(1:20) 
+F_smt_rank <- F_smt_rank %>% arrange(desc(average_exp))# %>% dplyr::slice(1:20) 
+M_npl_rank <- M_npl_rank %>% arrange(desc(average_exp))# %>% dplyr::slice(1:20) 
+M_smt_rank <- M_smt_rank %>% arrange(desc(average_exp))# %>% dplyr::slice(1:20) 
+
+colnames(F_npl_rank) <-  c("Txn_name","Rep_1","Rep_2","Rep_3","average_exp","na.rm","ranking","condition") 
+colnames(F_smt_rank) <-  c("Txn_name","Rep_1","Rep_2","Rep_3","average_exp","na.rm","ranking","condition") 
+colnames(M_npl_rank) <-  c("Txn_name","Rep_1","Rep_2","Rep_3","average_exp","na.rm","ranking","condition") 
+colnames(M_smt_rank) <-  c("Txn_name","Rep_1","Rep_2","Rep_3","average_exp","na.rm","ranking","condition") 
+
+all_rank <- rbind(F_npl_rank,F_smt_rank,M_npl_rank,M_smt_rank)
+fwrite(all_rank,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/all_ranked_isoforms_npl_smt_f_m.txt")
+unique((all_rank$Txn_name))
+
+```
+
+
+```{r}
+F_mtrx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+M_mtrx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+
+cols_a_evaluar <- c("1_FCN", "2_FCN", "3_FCN")
+F_npl <- F_mtrx %>% dplyr::select(Symbol,`1_FCN`,`2_FCN`,`3_FCN`)
+
+cols_a_evaluar <- c("5_FCS", "2_FCS", "3_FCS")
+F_smt <- F_mtrx %>% dplyr::select(Symbol,`5_FCS`,`2_FCS`,`3_FCS`)
+
+cols_a_evaluar <- c("1_MCN", "2_MCN", "3_MCN")
+M_npl <- M_mtrx %>% dplyr::select(Symbol,`1_MCN`,`2_MCN`,`3_MCN`)
+
+
+cols_a_evaluar <- c("1_MCS", "2_MCS", "3_MCS")
+M_smt <- M_mtrx %>% dplyr::select(Txn_name,Symbol,`1_MCS`,`2_MCS`,`3_MCS`)
+M_smt_listas_genes_isoformas <- M_smt %>%
+  pivot_longer(
+    cols = all_of(cols_a_evaluar),
+    names_to = "Comparacion",
+    values_to = "Valor"
+  ) %>%
+  filter(Valor > 0) %>%
+  group_by(Comparacion) %>%
+  summarise(
+    genes = list(unique(Symbol)),
+    isoformas = list(unique(Txn_name)),   # si existe esta columna
+    n_genes = length(unique(Symbol)),
+    n_isoformas = length(unique(Txn_name)),
+    .groups = "drop"
+  )
+
+```
+
+```{r}
+rna_types<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt")
+
+all_comparison_2 <- rna_types %>%
+                    dplyr::select(condition,TXNAME,Type) %>%
+                    mutate(comp_reg=paste0(condition)) %>%
+                    mutate(across(everything(), ~na_if(.x, ""))) %>%
+                    drop_na()  # Remove rows with any NA
+
+all_comparison_2 <- all_comparison_2 %>% filter(Type=="snoRNA")
+
+upset_df <- all_comparison_2 %>% dplyr::select(TXNAME, comp_reg) %>%
+              mutate(present = 1) %>%
+              pivot_wider(names_from = comp_reg, values_from = present, values_fill = 0)
+
+colnames(upset_df)
+```
+```{r}
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(purrr)
+
+create_upset_tables_by_rna_type <- function(
+  rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt",
+  output_dir = NULL   # si NULL no guarda, solo devuelve la lista
+) {
+  # 1) Leer la tabla original
+  rna_types <- fread(rna_types_path)
+  
+  # 2) Dejar solo columnas relevantes y limpiar
+  all_comparison_2 <- rna_types %>%
+    dplyr::select(condition, TXNAME, Type) %>%
+    mutate(comp_reg = condition) %>%
+    mutate(across(everything(), ~na_if(.x, ""))) %>%
+    drop_na()                        # eliminar filas con NA en cualquier columna
+  
+  # 3) Construir tabla "estilo UpSet" para TODOS los tipos a la vez
+  upset_all <- all_comparison_2 %>%
+    distinct(Type, TXNAME, comp_reg) %>%  # evitar duplicados (mismo TXNAME, Type, condición)
+    mutate(present = 1L) %>%
+    tidyr::pivot_wider(
+      names_from  = comp_reg,
+      values_from = present,
+      values_fill = 0
+    )
+  
+  # 4) Agregar columna con número de condiciones en que está presente
+  upset_all <- upset_all %>%
+    rowwise() %>%
+    mutate(
+      n_conditions_present = sum(c_across(!c(Type, TXNAME)))
+    ) %>%
+    ungroup()
+  
+  # 5) Separar en una lista por Type
+  upset_list <- upset_all %>%
+    group_split(Type)
+  
+  names(upset_list) <- upset_all %>%
+    distinct(Type) %>%
+    pull(Type)
+  
+  # 6) (Opcional) Guardar cada tabla en un archivo si se especifica output_dir
+  if (!is.null(output_dir)) {
+    if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+    
+    walk(names(upset_list), function(tipo) {
+      df_tipo <- upset_list[[tipo]]
+      # nombre de archivo amigable
+      file_name <- paste0("upset_", gsub("[^A-Za-z0-9]+", "_", tipo), ".txt")
+      data.table::fwrite(
+        df_tipo,
+        file = file.path(output_dir, file_name),
+        sep = "\t"
+      )
+    })
+  }
+  
+  return(upset_list)
+}
+upset_por_tipo <- create_upset_tables_by_rna_type(
+  rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/upset_por_tipo"
+)
+
+# Por ejemplo, ver la tabla para snoRNA:
+upset_por_tipo[["scaRNA"]] %>% head()
+```
+```{r}
+library(data.table)
+library(dplyr)
+library(purrr)
+library(ggplot2)
+library(ggVennDiagram)
+
+create_venn_by_rna_type <- function(
+  rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo",
+  conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+  selected_types = NULL   # vector de Types específicos o NULL para todos
+) {
+  # Leer datos
+  rna_types <- fread(rna_types_path)
+  
+  # Filtrar columnas relevantes y limpiar
+  df <- rna_types %>%
+    dplyr::select(condition, TXNAME, Type) %>%
+    mutate(across(everything(), ~na_if(.x, ""))) %>%
+    drop_na() %>%
+    filter(condition %in% conditions) %>%  # solo las 4 condiciones
+    distinct(Type, TXNAME, condition)
+  
+  # Filtrar por types específicos si se pide
+  if (!is.null(selected_types)) {
+    df <- df %>% filter(Type %in% selected_types)
+  }
+  
+  # Tipos de RNA a procesar
+  tipos <- sort(unique(df$Type))
+  
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+  
+  message("Generando Venn para ", length(tipos), " tipos de RNA...")
+  
+  # Para guardar los plots en una lista si quieres usarlos en R
+  plot_list <- list()
+  
+  walk(tipos, function(tipo) {
+    df_tipo <- df %>% filter(Type == tipo)
+    
+    # Armar sets por condición en el orden de `conditions`
+    sets <- map(conditions, function(cond) {
+      df_tipo %>%
+        filter(condition == cond) %>%
+        pull(TXNAME) %>%
+        unique()
+    })
+    names(sets) <- conditions
+    
+    # Contar cuántos conjuntos no están vacíos
+    n_non_empty <- sum(map_int(sets, length) > 0)
+    if (n_non_empty < 2) {
+      message("Saltando Type = ", tipo, " (menos de 2 condiciones con transcritos).")
+      return(NULL)
+    }
+    
+    # Crear el Venn
+    p <- ggVennDiagram(sets,  label_color = "white") +
+      ggtitle(paste0("Venn de condiciones para ", tipo)) +
+      theme(plot.title = element_text(hjust = 0.5))
+    
+    # Guardar PDF
+    file_name <- paste0("venn_", gsub("[^A-Za-z0-9]+", "_", tipo), ".pdf")
+    ggsave(
+      filename = file.path(output_dir, file_name),
+      plot = p,
+      width = 6,
+      height = 6
+    )
+    
+    plot_list[[tipo]] <<- p
+  })
+  
+  invisible(plot_list)
+}
+
+plots_venn <- create_venn_by_rna_type()
+
+```
+
+```{r}
+library(data.table)
+library(dplyr)
+library(purrr)
+library(ggVennDiagram)
+library(stringr)
+
+create_venn_by_rna_type <- function(
+  rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo",
+  conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+  selected_types = NULL   # vector de Types específicos o NULL para todos
+) {
+  # Leer datos
+  rna_types <- fread(rna_types_path)
+  
+  # Filtrar columnas relevantes y limpiar
+  df <- rna_types %>%
+    dplyr::select(condition, TXNAME, Type) %>%
+    mutate(across(everything(), ~na_if(.x, ""))) %>%
+    tidyr::drop_na() %>%
+    filter(condition %in% conditions) %>%  # solo las condiciones de interés
+    distinct(Type, TXNAME, condition)
+  
+  # Filtrar por types específicos si se pide
+  if (!is.null(selected_types)) {
+    df <- df %>% filter(Type %in% selected_types)
+  }
+  
+  # Tipos de RNA a procesar
+  tipos <- sort(unique(df$Type))
+  
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+  
+  message("Generando Venn para ", length(tipos), " tipos de RNA...")
+  
+  # Para guardar los plots y tablas
+  plot_list   <- list()
+  tables_list <- list()
+  
+  walk(tipos, function(tipo) {
+    df_tipo <- df %>% filter(Type == tipo)
+    
+    # Armar sets por condición en el orden de `conditions`
+    sets <- map(conditions, function(cond) {
+      df_tipo %>%
+        filter(condition == cond) %>%
+        pull(TXNAME) %>%
+        unique()
+    })
+    names(sets) <- conditions
+    
+    # Contar cuántos conjuntos no están vacíos
+    n_non_empty <- sum(map_int(sets, length) > 0)
+    if (n_non_empty < 2) {
+      message("Saltando Type = ", tipo, " (menos de 2 condiciones con transcritos).")
+      return(NULL)
+    }
+    
+    ## --------- NUEVO: tabla de transcritos por región del Venn ---------
+    # Todos los TXNAME que aparecen en al menos una condición
+    all_tx <- unique(unlist(sets))
+    
+    region_df <- tibble(TXNAME = all_tx)
+    
+    # Añadir columnas lógicas por condición (TRUE/FALSE si está en el set)
+    for (cond in conditions) {
+      region_df[[cond]] <- region_df$TXNAME %in% sets[[cond]]
+    }
+    
+    # Crear columna "region" con la combinación de condiciones
+    region_df <- region_df %>%
+      rowwise() %>%
+      mutate(
+        Type         = tipo,
+        n_conditions = sum(c_across(all_of(conditions))),
+        region = {
+          present <- c_across(all_of(conditions))
+          if (!any(present)) {
+            "None"
+          } else {
+            paste(conditions[present], collapse = "&")
+          }
+        }
+      ) %>%
+      ungroup() %>%
+      # opcional: ordenar por n_conditions (más compartidos primero)
+      arrange(desc(n_conditions), TXNAME)
+    
+    # Guardar tabla a disco
+    table_name <- paste0(
+      "venn_table_",
+      gsub("[^A-Za-z0-9]+", "_", tipo),
+      ".txt"
+    )
+    
+    data.table::fwrite(
+      region_df,
+      file = file.path(output_dir, table_name),
+      sep = "\t"
+    )
+    
+    # Guardar en lista
+    tables_list[[tipo]] <<- region_df
+    ## -------------------------------------------------------------------
+    
+    # Crear el Venn
+    p <- ggVennDiagram(sets, label_color = "white") +
+      ggtitle(paste0("Venn de condiciones para ", tipo)) +
+      theme(plot.title = element_text(hjust = 0.5))
+    
+    # Guardar PDF
+    file_name <- paste0("venn_", gsub("[^A-Za-z0-9]+", "_", tipo), ".pdf")
+    ggsave(
+      filename = file.path(output_dir, file_name),
+      plot = p,
+      width = 6,
+      height = 6
+    )
+    
+    plot_list[[tipo]] <<- p
+  })
+  
+  invisible(list(
+    plots  = plot_list,
+    tables = tables_list
+  ))
+}
+
+res_venn <- create_venn_by_rna_type()
+```
+
+```{r}
+c <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/comparacion_bambu.tracking", header= F)
+table(c$V4)
+library(data.table)
+# Seleccionar y renombrar columnas relevantes
+# V1: ID_Unico, V3: GTF1, V4: Codigo, V5: GTF2
+data <- c %>% dplyr::select(V1, V3, V4, V5)
+
+# 1. Comunes (Presencia en ambos con estructura idéntica)
+comunes <- data %>% filter(V3 != "-" & V5 != "-" & V4 == "=")
+
+# 2. Solo en GTF 1
+solo_gtf1 <- data %>% filter(V5 == "-")
+
+# 3. Solo en GTF 2
+solo_gtf2 <- data %>% filter(V3 == "-")
+
+# Ver cuántos hay en cada grupo
+message("Comunes: ", nrow(comunes))
+message("Solo GTF 1: ", nrow(solo_gtf1))
+message("Solo GTF 2: ", nrow(solo_gtf2))
+```
+
+```{r}
+# 2. Función de limpieza ultra-específica para BambuTx
+clean_just_tx <- function(x) {
+  if(is.na(x) || x == "-") return(NA)
+  
+  # Buscamos el patrón "BambuTx" seguido de cualquier número de dígitos.
+  # Esto ignorará los prefijos (q1:) y los sufijos (|gene|etc)
+  tx_id <- str_extract(x, "BambuTx[0-9]+")
+  
+  return(tx_id)
+}
+
+# 3. Aplicar a la tabla
+tabla_final <- c %>%
+  mutate(
+    # V3 es GTF1 y V5 es GTF2 en un tracking de dos archivos
+    ID_GTF1 = map_chr(V3, clean_just_tx),
+    ID_GTF2 = map_chr(V5, clean_just_tx),
+    
+    Estado = case_when(
+      V3 != "-" & V5 != "-" ~ "M_F",
+      V3 != "-" & V5 == "-" ~ "M",
+      V3 == "-" & V5 != "-" ~ "F"
+    )
+  ) %>%
+  dplyr::select(ID_GTF1, ID_GTF2, Estado)%>%
+  # ELIMINAR FILAS DONDE AMBAS COLUMNAS SON NA
+  filter(!(is.na(ID_GTF1) & is.na(ID_GTF2))) %>%
+  # Opcional: eliminar duplicados exactos que puedan quedar tras la limpieza
+  distinct()
+
+# 4. Eliminar duplicados si los hubiera y ver resultados
+tabla_final <- distinct(tabla_final)
+print(head(tabla_final))
+
+table(tabla_final$Estado)
+```
+
+
+```{r}
+#Vamos a anotar todas las isoformas de todas las comparaciones que hice por separado
+library(data.table)
+
+gtf_files<- c("/media/administrator/Storage_1/JPS_2/Paper_metodologico/01_Ctrl_Npl_vs_Smt/extended_annotations.gtf",
+              "/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/01_Ctrl_Npl_vs_Smt/extended_annotations.gtf",
+              "/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/Smt_Fem_vs_Male/extended_annotations.gtf",
+              "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/Npl_Fem_vs_Male/extended_annotations.gtf")
+
+gtf_files <- as.data.frame(gtf_files)
+
+fwrite(gtf_files,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/gtf_files.txt",col.names=FALSE)
+```
+
+```{bash}
+gffcompare -i lista_gtf.txt -o analisis_global
+```
+
+```{r}
+track <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/analisis_global.tracking", header= FALSE)
+```
+
+```{r}
+# 2. Reutilizamos tu función de limpieza para BambuTx
+clean_just_tx <- function(x) {
+  if(is.na(x) || x == "-") return(NA)
+  str_extract(x, "BambuTx[0-9]+")
+}
+
+# 3. Crear la tabla multiautores
+tabla_4_gtfs <- track %>%
+  mutate(
+    ID_1_Fem = map_chr(V5, clean_just_tx),
+    ID_2_Male = map_chr(V6, clean_just_tx), # Saltamos V4 porque es el código de clase
+    ID_3_Smt = map_chr(V7, clean_just_tx),
+    ID_4_Npl = map_chr(V8, clean_just_tx),
+    
+    # Creamos una columna que nos diga en qué muestras está (ej: "M1_M2_M4")
+    Presencia = paste0(
+      ifelse(!is.na(ID_1_Fem), "Female_", ""),
+      ifelse(!is.na(ID_2_Male), "Male_", ""),
+      ifelse(!is.na(ID_3_Smt), "Smt_", ""),
+      ifelse(!is.na(ID_4_Npl), "Npl", "")
+    ) %>% str_remove("_$") # Limpiar el guion final si existe
+  ) %>%
+  filter(!(is.na(ID_1_Fem) & is.na(ID_2_Male) & is.na(ID_3_Smt) & is.na(ID_4_Npl))) %>%
+  dplyr::select(ID_1_Fem, ID_2_Male, ID_3_Smt, ID_4_Npl, Presencia) %>% 
+  mutate(ID_Unico = sprintf("New_BambuTx_%04d", row_number())) %>%
+  # Reorganizar para que el ID único esté al principio
+  dplyr::select(ID_Unico, ID_1_Fem, ID_2_Male, ID_3_Smt, ID_4_Npl, Presencia)
+
+table(tabla_4_gtfs$Presencia)
+
+
+fwrite(tabla_4_gtfs,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence.txt")
+
+colnames(tabla_4_gtfs)
+equivalencias_long <- tabla_4_gtfs %>% dplyr::select(-Presencia) %>%
+  pivot_longer(
+    cols = c("ID_1_Fem","ID_2_Male","ID_3_Smt","ID_4_Npl"), 
+    names_to = "Origen", 
+    values_to = "BambuTx_ID",
+    values_drop_na = TRUE # Esto elimina los NAs automáticamente
+  ) 
+
+fwrite(equivalencias_long,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+
+```
+
+#------------------------
+```{bash}
+gffcompare -r /media/administrator/Storage_1/JPS_2/Paper_metodologico_6/bambu_unificado_extended.gtf -o comparacion_unificado_vs_separados /media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/analisis_global.combined.gtf
+```
+
+```{r}
+track_compared <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/comparacion_unificado_vs_separados.tracking",header=F, sep = "\t")
+
+table(track_compared$V4)
+
+clean_just_tx <- function(x) {
+  if(is.na(x) || x == "-") return(NA)
+  str_extract(x, "BambuTx[0-9]+")
+}
+
+# 3. Crear la tabla multiautores
+tabla_5_gtfs <- track_compared %>%
+  mutate(
+    ID_1_unif = map_chr(V3, clean_just_tx),
+    ID_2_sep = map_chr(V5, clean_just_tx), # Saltamos V4 porque es el código de clase
+    
+    # Creamos una columna que nos diga en qué muestras está (ej: "M1_M2_M4")
+    Presencia = paste0(
+      ifelse(!is.na(ID_1_unif), "unif", ""),
+      ifelse(!is.na(ID_2_sep), "sep", "")
+    ) %>% str_remove("_$") # Limpiar el guion final si existe
+  ) %>%
+  filter(!(is.na(ID_1_unif) & is.na(ID_2_sep))) %>%
+  dplyr::select(ID_1_unif, ID_2_sep, Presencia) %>% 
+  mutate(ID_Unico = sprintf("New_BambuTx_%04d", row_number())) %>%
+  # Reorganizar para que el ID único esté al principio
+  dplyr::select(ID_Unico, ID_1_unif, ID_2_sep, Presencia)
+```
+#------------------------
+
+```{r}
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_1_Fem")
+
+rna_types<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt")
+rna_types<-rna_types %>% filter(Type=="BambuTx")
+F_rna_types <- rna_types %>% filter(condition %in% c("F_npl","F_smt"))
+
+F_rna_types <- merge(F_rna_types,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(TXNAME,Type,condition,sample,Value)
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_2_Male")
+
+
+M_rna_types <- rna_types %>% filter(condition %in% c("M_npl","M_smt"))
+
+M_rna_types <- merge(M_rna_types,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(TXNAME,Type,condition,sample,Value)
+
+
+new_rna_types<- rbind(F_rna_types,M_rna_types)
+fwrite(new_rna_types,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value_bambutxs.txt")
+
+all_comparison_2 <- new_rna_types %>%
+                    dplyr::select(condition,TXNAME,Type) %>%
+                    mutate(comp_reg=paste0(condition)) %>%
+                    mutate(across(everything(), ~na_if(.x, ""))) %>%
+                    drop_na()  # Remove rows with any NA
+
+upset_df <- all_comparison_2 %>% dplyr::select(TXNAME, comp_reg) %>%
+              mutate(present = 1) %>%
+              pivot_wider(names_from = comp_reg, values_from = present, values_fill = 0)
+
+colnames(upset_df)
+
+upset_df_2 <- upset_df %>% filter(F_npl==1 & F_smt==1 & M_npl==0 & M_smt==0)
+
+  
+library(data.table)
+library(dplyr)
+library(purrr)
+library(ggVennDiagram)
+library(stringr)
+
+create_venn_by_rna_type <- function(
+  rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value_bambutxs.txt",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo",
+  conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+  selected_types = NULL   # vector de Types específicos o NULL para todos
+) {
+  # Leer datos
+  rna_types <- fread(rna_types_path)
+  
+  # Filtrar columnas relevantes y limpiar
+  df <- rna_types %>%
+    dplyr::select(condition, TXNAME, Type) %>%
+    mutate(across(everything(), ~na_if(.x, ""))) %>%
+    tidyr::drop_na() %>%
+    filter(condition %in% conditions) %>%  # solo las condiciones de interés
+    distinct(Type, TXNAME, condition)
+  
+  # Filtrar por types específicos si se pide
+  if (!is.null(selected_types)) {
+    df <- df %>% filter(Type %in% selected_types)
+  }
+  
+  # Tipos de RNA a procesar
+  tipos <- sort(unique(df$Type))
+  
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+  
+  message("Generando Venn para ", length(tipos), " tipos de RNA...")
+  
+  # Para guardar los plots y tablas
+  plot_list   <- list()
+  tables_list <- list()
+  
+  walk(tipos, function(tipo) {
+    df_tipo <- df %>% filter(Type == tipo)
+    
+    # Armar sets por condición en el orden de `conditions`
+    sets <- map(conditions, function(cond) {
+      df_tipo %>%
+        filter(condition == cond) %>%
+        pull(TXNAME) %>%
+        unique()
+    })
+    names(sets) <- conditions
+    
+    # Contar cuántos conjuntos no están vacíos
+    n_non_empty <- sum(map_int(sets, length) > 0)
+    if (n_non_empty < 2) {
+      message("Saltando Type = ", tipo, " (menos de 2 condiciones con transcritos).")
+      return(NULL)
+    }
+    
+    ## --------- NUEVO: tabla de transcritos por región del Venn ---------
+    # Todos los TXNAME que aparecen en al menos una condición
+    all_tx <- unique(unlist(sets))
+    
+    region_df <- tibble(TXNAME = all_tx)
+    
+    # Añadir columnas lógicas por condición (TRUE/FALSE si está en el set)
+    for (cond in conditions) {
+      region_df[[cond]] <- region_df$TXNAME %in% sets[[cond]]
+    }
+    
+    # Crear columna "region" con la combinación de condiciones
+    region_df <- region_df %>%
+      rowwise() %>%
+      mutate(
+        Type         = tipo,
+        n_conditions = sum(c_across(all_of(conditions))),
+        region = {
+          present <- c_across(all_of(conditions))
+          if (!any(present)) {
+            "None"
+          } else {
+            paste(conditions[present], collapse = "&")
+          }
+        }
+      ) %>%
+      ungroup() %>%
+      # opcional: ordenar por n_conditions (más compartidos primero)
+      arrange(desc(n_conditions), TXNAME)
+    
+    # Guardar tabla a disco
+    table_name <- paste0(
+      "venn_table_",
+      gsub("[^A-Za-z0-9]+", "_", tipo),
+      ".txt"
+    )
+    
+    data.table::fwrite(
+      region_df,
+      file = file.path(output_dir, table_name),
+      sep = "\t"
+    )
+    
+    # Guardar en lista
+    tables_list[[tipo]] <<- region_df
+    ## -------------------------------------------------------------------
+    
+    # Crear el Venn
+    p <- ggVennDiagram(sets, label_color = "white") +
+      ggtitle(paste0("Venn de condiciones para ", tipo)) +
+      theme(plot.title = element_text(hjust = 0.5))
+    
+    # Guardar PDF
+    file_name <- paste0("venn_", gsub("[^A-Za-z0-9]+", "_", tipo), ".pdf")
+    ggsave(
+      filename = file.path(output_dir, file_name),
+      plot = p,
+      width = 6,
+      height = 6
+    )
+    
+    plot_list[[tipo]] <<- p
+  })
+  
+  invisible(list(
+    plots  = plot_list,
+    tables = tables_list
+  ))
+}
+
+res_venn <- create_venn_by_rna_type()
+```
+
+
+```{r}
+library(stringr)
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_1_Fem")
+
+F_ns_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+F_ns_mtx_2<-F_ns_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+F_ns_mtx_3 <- merge(F_ns_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+F_ns_mtx_4<-F_ns_mtx %>% filter(!str_detect(TXNAME, "BambuTx*"))
+
+F_ns_mtx<- rbind(F_ns_mtx_3,F_ns_mtx_4)
+
+fwrite(F_ns_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated_new_Btxs.txt")
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_2_Male")
+
+M_ns_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt")
+M_ns_mtx_2<-M_ns_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+M_ns_mtx_3 <- merge(M_ns_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+
+M_ns_mtx_4<-M_ns_mtx %>% filter(!str_detect(TXNAME, "BambuTx*"))
+
+M_ns_mtx<- rbind(M_ns_mtx_3,M_ns_mtx_4)
+
+fwrite(M_ns_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated_new_Btxs.txt")
+
+
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_3_Smt")
+
+S_fm_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/norm_deseq2_count_matrix_annotated.txt")
+S_fm_mtx_2<-S_fm_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+S_fm_mtx_3 <- merge(S_fm_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+
+S_fm_mtx_4<-S_fm_mtx %>% filter(!str_detect(TXNAME, "BambuTx*"))
+
+S_fm_mtx <- rbind(S_fm_mtx_3,S_fm_mtx_4)
+
+fwrite(S_fm_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/norm_deseq2_count_matrix_annotated_new_Btxs.txt")
+
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_4_Npl")
+
+N_fm_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/norm_deseq2_count_matrix_annotated.txt")
+N_fm_mtx_2 <-N_fm_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+N_fm_mtx_3 <- merge(N_fm_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+
+N_fm_mtx_4<-N_fm_mtx %>% filter(!str_detect(TXNAME, "BambuTx*"))
+
+N_fm_mtx<- rbind(N_fm_mtx_3,N_fm_mtx_4)
+
+fwrite(N_fm_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/norm_deseq2_count_matrix_annotated_new_Btxs.txt")
+
+```
+```{r}
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(purrr)
+
+# 1. Rutas (Igual que antes)
+paths <- list(
+  Fem = "/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt",
+  Male = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated.txt",
+  Smt = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/norm_deseq2_count_matrix_annotated.txt",
+  Npl = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/norm_deseq2_count_matrix_annotated.txt"
+)
+
+matrices <- map(paths, fread)
+
+# 2. Configuración (Igual que antes)
+config <- list(
+  F_npl = list(df = "Fem", cols = c("1_FCN", "2_FCN", "3_FCN")),
+  F_smt = list(df = "Fem", cols = c("5_FCS", "2_FCS", "3_FCS")),
+  M_npl = list(df = "Male", cols = c("1_MCN", "2_MCN", "3_MCN")),
+  M_smt = list(df = "Male", cols = c("1_MCS", "2_MCS", "3_MCS")),
+  S_fem = list(df = "Smt", cols = c("1_FCS", "2_FCS", "3_FCS")),
+  S_male = list(df = "Smt", cols = c("1_MCS", "2_MCS", "3_MCS")),
+  N_fem = list(df = "Npl", cols = c("1_FCN", "2_FCN", "3_FCN")),
+  N_male = list(df = "Npl", cols = c("1_MCN", "2_MCN", "3_MCN"))
+)
+
+# 3. Función de procesamiento (Corregida para evitar el error $)
+procesar_counts <- function(info, nombre_condicion) {
+  
+  # Extraer datos usando corchetes para mayor seguridad
+  id_matriz <- info[["df"]]
+  columnas  <- info[["cols"]]
+  
+  # Seleccionar la matriz correspondiente
+  df_actual <- matrices[[id_matriz]]
+  
+  df_actual %>%
+    dplyr::select(Symbol, all_of(columnas)) %>%
+    pivot_longer(
+      cols = -Symbol, 
+      names_to = "Comparacion", 
+      values_to = "Valor"
+    ) %>%
+    group_by(Comparacion) %>%
+    summarise(
+      n_splice_variant_cumplen = sum(Valor > 0, na.rm = TRUE),
+      n_genes_unicos_cumplen = n_distinct(Symbol[Valor > 0]),
+      .groups = "drop"
+    ) %>%
+    mutate(condition = nombre_condicion)
+}
+
+# 4. Ejecución (Asegurando el orden de los argumentos: info primero, nombre después)
+n_genes_isoforms <- imap_dfr(config, ~ procesar_counts(.x, .y))
+
+print(n_genes_isoforms)
+
+library(tidyverse)
+
+df_long <- n_genes_isoforms %>%
+  pivot_longer(
+    cols = c(n_genes_unicos_cumplen, n_splice_variant_cumplen),
+    names_to = "Variable",
+    values_to = "Value"
+  )
+
+
+n_genes_isoforms_plots <- ggplot(df_long, aes(x = condition, y = Value, fill = Variable)) +
+                          # Barras con el promedio
+                          stat_summary(
+                            fun = mean,
+                            geom = "bar",
+                            position = position_dodge(width = 0.8),
+                            width = 0.75,
+                            color = "black"
+                          ) +
+                          
+                          # Etiquetas blancas exactas sobre la barra
+                          stat_summary(
+                            fun = mean,
+                            geom = "text",
+                            aes(label = round(..y.., 0)),
+                            position = position_dodge(width = 0.8),
+                            vjust = 1,       # Un poquito arriba de la barra
+                            color = "white",
+                            fontface = "bold",
+                            size = 3
+                          ) +
+                        
+                          theme_minimal(base_size = 14) #+ 
+                          #facet_wrap(~ condition, nrow=1, scales = "free_y")
+
+print(n_genes_isoforms_plots)
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/n_genes_isoforms_plots_2_all_comparisons.pdf")), n_genes_isoforms_plots, dpi = 600, width = 7, height = 3)
+```
+
+```{r}
+# 1. Rutas (Igual que antes)
+paths <- list(
+  Fem = "/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated_new_Btxs.txt",
+  Male = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/norm_deseq2_count_matrix_annotated_new_Btxs.txt",
+  Smt = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/norm_deseq2_count_matrix_annotated_new_Btxs.txt",
+  Npl = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/norm_deseq2_count_matrix_annotated_new_Btxs.txt"
+)
+
+matrices <- map(paths, fread)
+
+# 2. Configuración (Igual que antes)
+config <- list(
+  F_npl = list(df = "Fem", cols = c("1_FCN", "2_FCN", "3_FCN")),
+  F_smt = list(df = "Fem", cols = c("5_FCS", "2_FCS", "3_FCS")),
+  M_npl = list(df = "Male", cols = c("1_MCN", "2_MCN", "3_MCN")),
+  M_smt = list(df = "Male", cols = c("1_MCS", "2_MCS", "3_MCS")),
+  S_fem = list(df = "Smt", cols = c("1_FCS", "2_FCS", "3_FCS")),
+  S_male = list(df = "Smt", cols = c("1_MCS", "2_MCS", "3_MCS")),
+  N_fem = list(df = "Npl", cols = c("1_FCN", "2_FCN", "3_FCN")),
+  N_male = list(df = "Npl", cols = c("1_MCN", "2_MCN", "3_MCN"))
+)
+
+# 3. Función de procesamiento (Corregida para evitar el error $)
+procesar_counts <- function(info, nombre_condicion) {
+  
+  # Extraer datos usando corchetes para mayor seguridad
+  id_matriz <- info[["df"]]
+  columnas  <- info[["cols"]]
+  
+  # Seleccionar la matriz correspondiente
+  df_actual <- matrices[[id_matriz]]
+  
+  df_actual %>%
+    dplyr::select(Symbol, all_of(columnas)) %>%
+    pivot_longer(
+      cols = -Symbol, 
+      names_to = "Comparacion", 
+      values_to = "Valor"
+    ) %>%
+    group_by(Comparacion) %>%
+    summarise(
+      n_splice_variant_cumplen = sum(Valor > 0, na.rm = TRUE),
+      n_genes_unicos_cumplen = n_distinct(Symbol[Valor > 0]),
+      .groups = "drop"
+    ) %>%
+    mutate(condition = nombre_condicion)
+}
+
+# 4. Ejecución (Asegurando el orden de los argumentos: info primero, nombre después)
+n_genes_isoforms <- imap_dfr(config, ~ procesar_counts(.x, .y))
+
+print(n_genes_isoforms)
+
+library(tidyverse)
+
+df_long <- n_genes_isoforms %>%
+  pivot_longer(
+    cols = c(n_genes_unicos_cumplen, n_splice_variant_cumplen),
+    names_to = "Variable",
+    values_to = "Value"
+  )
+
+fwrite(df_long,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/n_genes_isoforms_plots_3_all_comparisons.txt")
+
+orden_deseado <- c("M_smt","F_smt","M_npl", "F_npl")
+
+# Convertir a factor con ese orden
+df_long$condition <- factor(
+  df_long$condition, 
+  levels = orden_deseado
+)
+
+
+n_genes_isoforms_plots <- ggplot(df_long, aes(x = condition, y = Value, fill = Variable)) +
+                          # Barras con el promedio
+                          stat_summary(
+                            fun = mean,
+                            geom = "bar",
+                            position = position_dodge(width = 0.8),
+                            width = 0.75,
+                            color = "black"
+                          ) +
+                          
+                          # Etiquetas blancas exactas sobre la barra
+                          stat_summary(
+                            fun = mean,
+                            geom = "text",
+                            aes(label = round(..y.., 0)),
+                            position = position_dodge(width = 0.8),
+                            vjust = 1,       # Un poquito arriba de la barra
+                            color = "white",
+                            fontface = "bold",
+                            size = 3
+                          ) +
+                        
+                          theme_minimal(base_size = 14) #+ 
+                          #facet_wrap(~ condition, nrow=1, scales = "free_y")
+
+print(n_genes_isoforms_plots)
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/n_genes_isoforms_plots_3_all_comparisons.pdf")), n_genes_isoforms_plots, dpi = 600, width = 7, height = 3)
+```
+
+
+
+```{r} 
+library(stringr) ###MISMO ANALISIS A PARTIR DE LA MATRIZ DE CUENTAS DE TRANSCRITOS 
+
+ann <- fread("/media/administrator/Storage_1/JPS/reference/table_gene_name_txn_id_and_type.txt")
+#bambu_ann <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/seba_annotation/F_N_bambu_txns_CLASSIFIED.tsv")
+
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_1_Fem")
+
+F_ns_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/01_Ctrl_Npl_vs_Smt/counts_transcript.txt")
+F_ns_mtx_2<-F_ns_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+F_ns_mtx_3 <- merge(F_ns_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen) %>%
+               mutate(Symbol= GENEID) %>%
+               mutate(Type = "BambuTx") %>% 
+               mutate(Txn_name= TXNAME)
+
+colnames(F_ns_mtx_4)
+
+F_ns_mtx_4<-F_ns_mtx %>% filter(!str_detect(TXNAME, "BambuTx*")) %>%
+                         merge(ann, by.x = "TXNAME", by.y ="Txn_id", all.x = TRUE) %>%
+                         dplyr::select(-ID)
+
+
+F_ns_mtx_5 <- F_ns_mtx_4 %>% filter(str_detect(Symbol, "gene_id")) %>%
+                             mutate(Symbol = GENEID)
+
+F_ns_mtx_4 <- F_ns_mtx_4 %>% filter(!str_detect(Symbol, "gene_id"))
+
+F_ns_mtx<- rbind(F_ns_mtx_3,F_ns_mtx_4,F_ns_mtx_5,fill=TRUE)
+
+fwrite(F_ns_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt")
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_2_Male")
+
+M_ns_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/01_Ctrl_Npl_vs_Smt/counts_transcript.txt")
+M_ns_mtx_2<-M_ns_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+M_ns_mtx_3 <- merge(M_ns_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen) %>%
+               mutate(Symbol= GENEID) %>%
+               mutate(Type = "BambuTx") %>% 
+               mutate(Txn_name= TXNAME)
+
+colnames(F_ns_mtx_4)
+
+M_ns_mtx_4<-M_ns_mtx %>% filter(!str_detect(TXNAME, "BambuTx*")) %>%
+                         merge(ann, by.x = "TXNAME", by.y ="Txn_id", all.x = TRUE) %>%
+                         dplyr::select(-ID)
+
+
+M_ns_mtx_5 <- M_ns_mtx_4 %>% filter(str_detect(Symbol, "gene_id")) %>%
+                             mutate(Symbol = GENEID)
+
+M_ns_mtx_4 <- M_ns_mtx_4 %>% filter(!str_detect(Symbol, "gene_id"))
+
+M_ns_mtx <- rbind(M_ns_mtx_3,M_ns_mtx_4,M_ns_mtx_5,fill=TRUE)
+
+fwrite(M_ns_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt")
+
+#------------------------------------------------------------------------------------------------------------------------------------------------------------------
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_3_Smt")
+
+S_fm_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/Smt_Fem_vs_Male/counts_transcript.txt")
+S_fm_mtx_2<-S_fm_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+S_fm_mtx_3 <- merge(S_fm_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen) %>%
+               mutate(Symbol= GENEID) %>%
+               mutate(Type = "BambuTx") %>% 
+               mutate(Txn_name= TXNAME)
+
+
+S_fm_mtx_4<-S_fm_mtx %>% filter(!str_detect(TXNAME, "BambuTx*")) %>%
+                         merge(ann, by.x = "TXNAME", by.y ="Txn_id", all.x = TRUE) %>%
+                         dplyr::select(-ID)
+
+
+S_fm_mtx_5 <- S_fm_mtx_4 %>% filter(str_detect(Symbol, "gene_id")) %>%
+                             mutate(Symbol = GENEID)
+
+S_fm_mtx_4 <- S_fm_mtx_4 %>% filter(!str_detect(Symbol, "gene_id"))
+
+S_fm_mtx <- rbind(S_fm_mtx_3,S_fm_mtx_4,S_fm_mtx_5,fill=TRUE)
+
+fwrite(S_fm_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/count_transcripts_matrix_annotated_new_Btxs.txt")
+
+#------------------------------------------------------------------------------------------------------------------------------------------------------------------
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_4_Npl")
+
+N_fm_mtx <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/Npl_Fem_vs_Male/counts_transcript.txt")
+N_fm_mtx_2 <-N_fm_mtx %>% filter(str_detect(TXNAME, "BambuTx*"))
+
+N_fm_mtx_3 <- merge(N_fm_mtx_2,new_bambu_id,by.x="TXNAME",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(TXNAME=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen) %>%
+               mutate(Symbol= GENEID) %>%
+               mutate(Type = "BambuTx") %>% 
+               mutate(Txn_name= TXNAME)
+
+
+N_fm_mtx_4<-N_fm_mtx %>% filter(!str_detect(TXNAME, "BambuTx*")) %>%
+                         merge(ann, by.x = "TXNAME", by.y ="Txn_id", all.x = TRUE) %>%
+                         dplyr::select(-ID)
+
+
+N_fm_mtx_5 <- N_fm_mtx_4 %>% filter(str_detect(Symbol, "gene_id")) %>%
+                             mutate(Symbol = GENEID)
+
+N_fm_mtx_4 <- N_fm_mtx_4 %>% filter(!str_detect(Symbol, "gene_id"))
+
+N_fm_mtx <- rbind(N_fm_mtx_3,N_fm_mtx_4,N_fm_mtx_5,fill=TRUE)
+
+fwrite(N_fm_mtx,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/count_transcripts_matrix_annotated_new_Btxs.txt")
+```
+
+
+```{r}
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(purrr)
+
+# 1. Rutas (Igual que antes)
+paths <- list(
+  Fem = "/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt",
+  Male = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt",
+  Smt = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/count_transcripts_matrix_annotated_new_Btxs.txt",
+  Npl = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/count_transcripts_matrix_annotated_new_Btxs.txt"
+)
+
+matrices <- map(paths, fread)
+
+# 2. Configuración (Igual que antes)
+config <- list(
+  F_npl = list(df = "Fem", cols = c("1_FCN_aln_3_sort", "2_FCN_aln_3_sort", "3_FCN_aln_3_sort")),
+  F_smt = list(df = "Fem", cols = c("1_FCS_aln_3_sort", "2_FCS_aln_3_sort", "3_FCS_aln_3_sort")),
+  M_npl = list(df = "Male", cols = c("1_MCN_aln_3_sort", "2_MCN_aln_3_sort", "3_MCN_aln_3_sort")),
+  M_smt = list(df = "Male", cols = c("1_MCS_aln_3_sort", "2_MCS_aln_3_sort", "3_MCS_aln_3_sort")),
+  
+  F_smt = list(df = "Smt", cols = c("1_FCS_aln_3_sort", "2_FCS_aln_3_sort", "3_FCS_aln_3_sort")),
+  M_smt = list(df = "Smt", cols = c("1_MCS_aln_3_sort", "2_MCS_aln_3_sort", "3_MCS_aln_3_sort")),
+  F_npl = list(df = "Npl", cols = c("1_FCN_aln_3_sort", "2_FCN_aln_3_sort", "3_FCN_aln_3_sort")),
+  M_npl = list(df = "Npl", cols = c("1_MCN_aln_3_sort", "2_MCN_aln_3_sort", "3_MCN_aln_3_sort"))
+)
+ 
+procesar_counts <- function(info, nombre_condicion) {
+  matrices[[info$df]] %>%
+    # 1. Selección y limpieza inicial
+    dplyr::select(Txn_name, all_of(info$cols))  %>%
+    
+    # 2. Convertir a formato largo para evaluar muestra por muestra
+    pivot_longer(
+      cols = all_of(info$cols), 
+      names_to = "sample", 
+      values_to = "Value"
+    ) %>%
+    
+    # 3. FILTRO: Solo valores expresados
+    filter(Value > 20) %>%
+    
+    # 4. ELIMINAR DUPLICADOS POR CONDICIÓN:
+    # Si un Txn_name aparece en la muestra A y B de la misma condición,
+    # ordenamos por Valor (descendente) y nos quedamos con el registro más alto.
+    arrange(Txn_name, desc(Value)) %>%
+    distinct(Txn_name, .keep_all = TRUE) %>%
+    
+    # 5. Asignar la etiqueta de condición
+    mutate(condition = nombre_condicion)
+}
+
+# Ejecutar el proceso
+num_rna <- imap_dfr(config, ~ procesar_counts(.x, .y))
+num_rna <- num_rna %>% distinct(Txn_name,condition, .keep_all = TRUE) %>%
+             dplyr::select(-sample,-Value)
+num_rna <- num_rna %>% filter(Txn_name!="")
+
+num_rna_summary <- num_rna %>%
+  as.data.frame() %>%               # Aseguramos que sea un data.frame estándar
+  dplyr::count(Txn_name, condition) %>% # Contamos combinaciones
+  dplyr::rename(
+    Condition = condition,
+    Value = n                       # dplyr::count crea por defecto una columna 'n'
+  ) 
+
+num_rna_2 <- num_rna_summary %>% 
+              pivot_wider(names_from = Condition, values_from = Value, values_fill = 0)
+
+num_rna_2 <- num_rna_2 %>% filter(Txn_name!="")
+
+
+df_counts <- num_rna_2 %>%
+  as.data.frame() %>%
+  pivot_longer(
+    cols = -Txn_name, 
+    names_to = "Condition", 
+    values_to = "Present"
+  ) %>%
+  filter(Present == 1) %>%
+  # 2. Contar transcritos por condición
+  group_by(Condition) %>%
+  summarise(Total_Transcripts = n(), .groups = "drop")
+
+# Definir orden manual si lo deseas
+orden_condiciones <- c("M_smt", "F_smt", "M_npl", "F_npl")
+df_counts$Condition <- factor(df_counts$Condition, levels = orden_condiciones)
+
+ggplot(df_counts, aes(x = Condition, y = Total_Transcripts, fill = Condition)) +
+  geom_bar(stat = "identity", color = "black", width = 0.7) +
+  # Añadir el número exacto sobre la barra
+  geom_text(
+    aes(label = Total_Transcripts), 
+    vjust = -0.5, 
+    fontface = "bold", 
+    size = 4
+  ) +
+  # Estética profesional
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    title = "Número de Transcritos Detectados por Condición",
+    x = "Condición Experimental",
+    y = "Conteo de Txn_name"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    legend.position = "none",
+    panel.grid.major.x = element_blank(),
+    axis.text.x = element_text(face = "bold")
+  ) +
+  # Ajustar límites para que no se corte el texto superior
+  expand_limits(y = max(df_counts$Total_Transcripts) * 1.1)
+
+
+process_venn_overlap <- function(data, 
+                                 cols, 
+                                 output_prefix = "comparison", 
+                                 gene_col = "Txn_name", 
+                                 output_dir = ".", 
+                                 only_pairs = FALSE,
+                                 color_scale) {
+  library(tidyverse)
+  library(ComplexUpset)
+  library(VennDiagram)
+  library(grid)
+  library(ggVennDiagram)
+  library(ggplot2)
+
+  n_sets <- length(cols)
+  if (n_sets < 2 || n_sets > 4) stop("Esta función admite entre 2 y 4 comparaciones.")
+
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+  # Extraer listas por grupo
+  selected_data <- data %>%
+    dplyr::select(all_of(c(gene_col, cols)))
+
+  gene_lists <- lapply(cols, function(col) {
+    selected_data %>%
+      filter(!!sym(col) == 1) %>%
+      pull(!!sym(gene_col)) %>%
+      unique()
+  })
+  names(gene_lists) <- cols
+
+  if (all(sapply(gene_lists, length) == 0)) {
+    message("Todos los sets están vacíos. No se generará el gráfico.")
+    return(invisible(NULL))
+  }
+
+  # -------------------------------------
+  # 2. Diagrama ggVennDiagram
+  # -------------------------------------
+  
+  if (n_sets >= 2 && n_sets <= 4) {
+    ggvenn_file_pdf <- file.path(output_dir, paste0(output_prefix, "_ggvenn.pdf"))
+    ggvenn_file_png <- file.path(output_dir, paste0(output_prefix, "_ggvenn.png"))
+
+    venn_plot <- ggVennDiagram(
+      gene_lists,
+      label_alpha = 0,
+      label = "both",
+      label_percent_digit = 2
+    ) +
+      scale_fill_gradient(low = "white", high = color_scale) +
+      theme_void()
+
+    ggsave(ggvenn_file_pdf, venn_plot, width = 7, height = 6)
+    ggsave(ggvenn_file_png, venn_plot, width = 7, height = 6, dpi = 300)
+  }
+
+ 
+  # -------------------------------------
+  # 4. Exportar tabla wide .csv
+  # -------------------------------------
+  max_len <- max(sapply(gene_lists, length))
+  columns_filled <- lapply(gene_lists, function(vec) {
+    c(vec, rep(NA, max_len - length(vec)))
+  })
+  result_table <- as_tibble(columns_filled)
+  names(result_table) <- cols
+  write_csv(result_table, file.path(output_dir, paste0(output_prefix, "_genes_wide.csv")))
+
+  # -------------------------------------
+  # 5. Exportar subconjuntos .txt y resumen
+  # -------------------------------------
+  all_combos <- unlist(lapply(1:n_sets, function(k) combn(cols, k, simplify = FALSE)), recursive = FALSE)
+  summary_table <- tibble()
+
+  for (combo in all_combos) {
+    present_sets <- combo
+    absent_sets <- setdiff(cols, combo)
+
+    intersect_present <- Reduce(intersect, gene_lists[present_sets])
+    final_genes <- if (length(absent_sets) > 0) {
+      setdiff(intersect_present, Reduce(union, gene_lists[absent_sets]))
+    } else {
+      intersect_present
+    }
+
+    name_suffix <- paste(combo, collapse = "_")
+    if (length(combo) == 1) {
+      file_name <- paste0(name_suffix, "_only.txt")
+      group_name <- paste0(name_suffix, "_only")
+    } else {
+      file_name <- paste0(name_suffix, "_shared.txt")
+      group_name <- paste0(name_suffix, "_shared")
+    }
+
+    write_lines(final_genes, file.path(output_dir, paste0(output_prefix, "_", file_name)))
+    summary_table <- bind_rows(summary_table, tibble(Grupo = group_name, N_genes = length(final_genes)))
+  }
+
+  write_csv(summary_table, file.path(output_dir, paste0(output_prefix, "_counts_summary.csv")))
+
+  invisible(result_table)
+}
+
+process_venn_overlap(
+  data = num_rna_2,
+  cols = c("F_npl","F_smt","M_npl","M_smt"),
+  gene_col = "Txn_name",
+  output_prefix = "venn_txns_only_expression_20_final_annotated",
+  color_scale="#4682B4",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/",
+  only_pairs = FALSE  # Cambiar a FALSE para ver todas las combinaciones
+)
+```
+
+```{r}
+library(tidyverse)
+library(data.table)
+
+# 1. Rutas y carga (Se mantiene igual)
+paths <- list(
+  Fem = "/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt",
+  Male = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/count_transcripts_matrix_annotated_new_Btxs.txt",
+  Smt = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/count_transcripts_matrix_annotated_new_Btxs.txt",
+  Npl = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/count_transcripts_matrix_annotated_new_Btxs.txt"
+)
+
+matrices <- map(paths, fread)
+
+# 2. Función adaptada para conteos
+obtener_conteos_por_muestra <- function(info, nombre_condicion) {
+  
+  matrices[[info$df]] %>%
+    # 1. Selección: Incluimos Txn_name y gene_id (o el nombre de tu columna de genes)
+    # Asegúrate de que 'gene_id' sea el nombre correcto en tus archivos
+    dplyr::select(Txn_name, gene_id, all_of(info$cols)) %>%
+    
+    # 2. Formato largo
+    pivot_longer(
+      cols = all_of(info$cols), 
+      names_to = "sample", 
+      values_to = "Value"
+    ) %>%
+    
+    # 3. Filtro de expresión (Threshold > 20)
+    filter(Value > 20) %>%
+    
+    # 4. Agrupar por muestra para contar
+    group_by(sample) %>%
+    summarise(
+      n_transcripts = n_distinct(Txn_name),
+      n_genes = n_distinct(gene_id),
+      .groups = 'drop'
+    ) %>%
+    
+    # 5. Etiqueta de condición para el reporte final
+    mutate(condition = nombre_condicion)
+}
+
+# 3. Ejecución
+# Usamos imap para iterar sobre la lista 'config' y pasar el nombre de la condición
+resultados_conteos <- imap_dfr(config, ~obtener_conteos_por_muestra(.x, .y))
+
+# 4. Ver el resultado
+print(resultados_conteos)
+
+library(tidyverse)
+library(data.table)
+
+# 1. Función adaptada para extraer Genes desde Txn_name
+obtener_conteos_desde_txn <- function(info, nombre_condicion) {
+  
+  matrices[[info$df]] %>%
+    # Seleccionamos el nombre del transcrito y las muestras
+    dplyr::select(Txn_name, all_of(info$cols)) %>%
+    
+    # Formato largo para procesar por muestra
+    pivot_longer(
+      cols = all_of(info$cols), 
+      names_to = "sample", 
+      values_to = "Value"
+    ) %>%
+    
+    # Filtro de expresión (Threshold > 20)
+    filter(Value > 20) %>%
+    
+    # --- PROCESO DE EXTRACCIÓN DE GEN ---
+    # Eliminamos el guion y los números al final del nombre (ej: "TX123-1" -> "TX123")
+    mutate(gene_id_derived = gsub("-\\d+$", "", Txn_name)) %>%
+    
+    # Agrupamos por muestra para los conteos finales
+    group_by(sample) %>%
+    summarise(
+      n_transcripts = n_distinct(Txn_name),
+      n_genes = n_distinct(gene_id_derived), # Aquí contamos el gen limpio
+      .groups = 'drop'
+    ) %>%
+    
+    mutate(condition = nombre_condicion)
+}
+
+# 2. Ejecución consolidada
+resultados_finales <- imap_dfr(config, ~obtener_conteos_desde_txn(.x, .y))
+
+# 3. Ver resultados
+print(resultados_finales)
+
+```
+
+
+```{r}
+procesar_rna_types <- function(info, nombre_condicion) {
+  matrices[[info$df]] %>%
+    # 1. Selección y limpieza inicial
+    dplyr::select(Txn_name, Type, all_of(info$cols)) %>%
+    mutate(Type = if_else(str_detect(Txn_name, "BambuTx"), "BambuTx", Type)) %>%
+    
+    # 2. Convertir a formato largo para evaluar muestra por muestra
+    pivot_longer(
+      cols = all_of(info$cols), 
+      names_to = "sample", 
+      values_to = "Value"
+    ) %>%
+    
+    # 3. FILTRO: Solo valores expresados
+    filter(Value > 20) %>%
+    
+    # 4. ELIMINAR DUPLICADOS POR CONDICIÓN:
+    # Si un Txn_name aparece en la muestra A y B de la misma condición,
+    # ordenamos por Valor (descendente) y nos quedamos con el registro más alto.
+    arrange(Txn_name, desc(Value)) %>%
+    distinct(Txn_name, .keep_all = TRUE) %>%
+    
+    # 5. Asignar la etiqueta de condición
+    mutate(condition = nombre_condicion)
+}
+
+# Ejecutar el proceso
+types_rna <- imap_dfr(config, ~ procesar_rna_types(.x, .y))
+
+# Guardar resultados intermedios
+fwrite(types_rna, "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value_new_Btxs.txt")
+
+
+types_rna <- types_rna %>% distinct(Txn_name,condition, .keep_all = TRUE) %>%
+             dplyr::select(-sample,-Value)
+
+
+# 5. Resumen para el gráfico (Forzando el espacio de nombres de dplyr)
+types_rna_summary <- types_rna %>%
+  as.data.frame() %>%               # Aseguramos que sea un data.frame estándar
+  dplyr::count(Type, condition) %>% # Contamos combinaciones
+  dplyr::rename(
+    Condition = condition,
+    Value = n                       # dplyr::count crea por defecto una columna 'n'
+  )
+types_rna_summary <- types_rna_summary %>% filter(Type!="")
+
+# Define aquí el orden exacto que deseas ver de izquierda a derecha
+orden_deseado <- c("M_smt","F_smt","M_npl", "F_npl")
+
+# Convertir a factor con ese orden
+types_rna_summary$Condition <- factor(
+  types_rna_summary$Condition, 
+  levels = orden_deseado
+)
+
+# 6. Visualización mejorada
+RNA_plot <- ggplot(types_rna_summary, aes(x = Condition, y = Value, fill = Type)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.9)) +
+  # Usamos un label que evite solapamientos
+  geom_text(aes(label = Value),
+            position = position_dodge(width = 0.9),
+            vjust = 1.2,          # desplaza el texto hacia abajo dentro de la barra
+            size = 3,
+            color = "white",
+            fontface = "bold") +
+  facet_wrap(~Type, scales = "free_y") +
+  theme_minimal() +                     # Un tema más limpio para publicaciones
+  labs(title = "RNA Counts by Type and Condition",
+       subtitle = "Unique Txn_names with Expression > 0",
+       x = "Experimental Condition",
+       y = "Number of Transcripts") +
+ theme(strip.text = element_text(face = "bold"),
+       axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "none")
+
+print(RNA_plot)
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/bar_all_RNA_types_plot_3.pdf")), RNA_plot, width = 7, height = 6)
+
+```
+
+```{r}
+create_venn_by_rna_type <- function(
+  rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value_new_Btxs.txt",
+  output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo_3",
+  conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+  selected_types = NULL   # vector de Types específicos o NULL para todos
+) {
+  # Leer datos
+  rna_types <- fread(rna_types_path)
+  
+  # Filtrar columnas relevantes y limpiar
+  df <- rna_types %>%
+    dplyr::select(condition, Txn_name, Type) %>%
+    mutate(across(everything(), ~na_if(.x, ""))) %>%
+    tidyr::drop_na() %>%
+    filter(condition %in% conditions) %>%  # solo las condiciones de interés
+    distinct(Type, Txn_name, condition)
+  
+  # Filtrar por types específicos si se pide
+  if (!is.null(selected_types)) {
+    df <- df %>% filter(Type %in% selected_types)
+  }
+  
+  # Tipos de RNA a procesar
+  tipos <- sort(unique(df$Type))
+  
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+  
+  message("Generando Venn para ", length(tipos), " tipos de RNA...")
+  
+  # Para guardar los plots y tablas
+  plot_list   <- list()
+  tables_list <- list()
+  
+  walk(tipos, function(tipo) {
+    df_tipo <- df %>% filter(Type == tipo)
+    
+    # Armar sets por condición en el orden de `conditions`
+    sets <- map(conditions, function(cond) {
+      df_tipo %>%
+        filter(condition == cond) %>%
+        pull(Txn_name) %>%
+        unique()
+    })
+    names(sets) <- conditions
+    
+    # Contar cuántos conjuntos no están vacíos
+    n_non_empty <- sum(map_int(sets, length) > 0)
+    if (n_non_empty < 2) {
+      message("Saltando Type = ", tipo, " (menos de 2 condiciones con transcritos).")
+      return(NULL)
+    }
+    
+    ## --------- NUEVO: tabla de transcritos por región del Venn ---------
+    # Todos los Txn_name que aparecen en al menos una condición
+    all_tx <- unique(unlist(sets))
+    
+    region_df <- tibble(Txn_name = all_tx)
+    
+    # Añadir columnas lógicas por condición (TRUE/FALSE si está en el set)
+    for (cond in conditions) {
+      region_df[[cond]] <- region_df$Txn_name %in% sets[[cond]]
+    }
+    
+    # Crear columna "region" con la combinación de condiciones
+    region_df <- region_df %>%
+      rowwise() %>%
+      mutate(
+        Type         = tipo,
+        n_conditions = sum(c_across(all_of(conditions))),
+        region = {
+          present <- c_across(all_of(conditions))
+          if (!any(present)) {
+            "None"
+          } else {
+            paste(conditions[present], collapse = "&")
+          }
+        }
+      ) %>%
+      ungroup() %>%
+      # opcional: ordenar por n_conditions (más compartidos primero)
+      arrange(desc(n_conditions), Txn_name)
+    
+    # Guardar tabla a disco
+    table_name <- paste0(
+      "venn_table_",
+      gsub("[^A-Za-z0-9]+", "_", tipo),
+      ".txt"
+    )
+    
+    data.table::fwrite(
+      region_df,
+      file = file.path(output_dir, table_name),
+      sep = "\t"
+    )
+    
+    # Guardar en lista
+    tables_list[[tipo]] <<- region_df
+    ## -------------------------------------------------------------------
+    
+    # Crear el Venn
+    p <- ggVennDiagram(sets, label_color = "white") +
+      ggtitle(paste0("Venn de condiciones para ", tipo)) +
+      theme(plot.title = element_text(hjust = 0.5))
+    
+    # Guardar PDF
+    file_name <- paste0("venn_", gsub("[^A-Za-z0-9]+", "_", tipo), ".pdf")
+    ggsave(
+      filename = file.path(output_dir, file_name),
+      plot = p,
+      width = 4,
+      height = 4
+    )
+    
+    plot_list[[tipo]] <<- p
+  })
+  
+  invisible(list(
+    plots  = plot_list,
+    tables = tables_list
+  ))
+}
+
+res_venn <- create_venn_by_rna_type()
+```
+
+```{r}
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(ggplot2)
+library(ComplexUpset) # Recomendado para integración con ggplot2
+
+create_upset_by_rna_type <- function(
+    rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value_new_Btxs.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/upset_por_tipo_3",
+    conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+    selected_types = NULL
+) {
+  # 1. Carga y limpieza de datos
+  df_raw <- fread(rna_types_path) %>%
+    dplyr::select(condition, Txn_name, Type) %>%
+    filter(condition %in% conditions) %>%
+    mutate(across(everything(), ~na_if(as.character(.x), ""))) %>%
+    tidyr::drop_na() %>%
+    distinct(Type, Txn_name, condition)
+
+  if (!is.null(selected_types)) {
+    df_raw <- df_raw %>% filter(Type %in% selected_types)
+  }
+
+  tipos <- sort(unique(df_raw$Type))
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+
+  plot_list <- list()
+  tables_list <- list()
+
+  # 2. Procesamiento por Tipo de RNA
+  walk(tipos, function(tipo) {
+    message("Procesando UpSet para: ", tipo)
+    
+    # Filtrar por tipo y preparar formato para UpSet (binario/lógico)
+    df_tipo <- df_raw %>% filter(Type == tipo)
+    
+    # Transformar a formato ancho (una columna por condición con TRUE/FALSE)
+    upset_data <- df_tipo %>%
+      mutate(present = TRUE) %>%
+      pivot_wider(
+        names_from = condition, 
+        values_from = present, 
+        values_fill = FALSE
+      )
+    
+    # Asegurar que todas las condiciones pedidas existan en el dataframe
+    for(cond in conditions) {
+      if(!(cond %in% colnames(upset_data))) upset_data[[cond]] <- FALSE
+    }
+
+    # 3. Guardar tabla de regiones (similar a tu función original)
+    upset_data <- upset_data %>%
+      rowwise() %>%
+      mutate(
+        n_conditions = sum(c_across(all_of(conditions))),
+        region = paste(conditions[c_across(all_of(conditions))], collapse = "&")
+      ) %>%
+      ungroup() %>%
+      arrange(desc(n_conditions))
+
+    table_name <- paste0("upset_table_", gsub("[^A-Za-z0-9]+", "_", tipo), ".txt")
+    fwrite(upset_data, file.path(output_dir, table_name), sep = "\t")
+    tables_list[[tipo]] <<- upset_data
+
+    # 4. Generar el UpSet Plot
+    # Nota: ComplexUpset usa el dataframe y el vector de nombres de columnas
+    tryCatch({
+      p <- upset(
+        upset_data,
+        conditions,
+        name = paste("Intersecciones -", tipo),
+        width_ratio = 0.1,
+        stripes = upset_stripes(
+          colors = c('grey95', 'white')
+        ),
+        base_annotations = list(
+          'Intersection size' = intersection_size(
+            counts = TRUE,
+            mapping = aes(fill = 'bars_color')
+          ) + scale_fill_manual(values = c('bars_color' = 'royalblue'), guide = 'none')
+        )
+      ) + labs(title = paste("UpSet Plot de Condiciones para", tipo),
+               caption = "Solo se muestran TXNAMEs presentes en al menos una condición")
+
+      # Guardar PDF
+      file_name <- paste0("upset_", gsub("[^A-Za-z0-9]+", "_", tipo), ".pdf")
+      ggsave(file.path(output_dir, file_name), plot = p, width = 8, height = 6)
+      
+      plot_list[[tipo]] <<- p
+      
+    }, error = function(e) {
+      message("Error al generar plot para ", tipo, ": ", e$message)
+    })
+  })
+
+  invisible(list(plots = plot_list, tables = tables_list))
+}
+
+res_upset <- create_upset_by_rna_type(
+  selected_types = c("BambuTx", "lncRNA", "protein_coding")
+)
+```
+
+```{r}
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(ggplot2)
+library(ComplexUpset)
+
+create_upset_by_rna_type <- function(
+    rna_types_path = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value_new_Btxs.txt",
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/upset_por_tipo_3",
+    conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+    selected_types = NULL
+) {
+  # 1. Preparación de datos (Igual a la lógica anterior)
+  df_raw <- fread(rna_types_path) %>%
+    dplyr::select(condition, Txn_name, Type) %>%
+    filter(condition %in% conditions) %>%
+    distinct(Type, Txn_name, condition)
+
+  if (!is.null(selected_types)) {
+    df_raw <- df_raw %>% filter(Type %in% selected_types)
+  }
+
+  tipos <- sort(unique(df_raw$Type))
+  if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+
+  walk(tipos, function(tipo) {
+    message("Generando UpSet con etiquetas para: ", tipo)
+    
+    upset_data <- df_raw %>%
+      filter(Type == tipo) %>%
+      mutate(present = 1) %>%
+      pivot_wider(names_from = condition, values_from = present, values_fill = 0)
+    
+    # Asegurar columnas lógicas
+    for(cond in conditions) { if(!(cond %in% colnames(upset_data))) upset_data[[cond]] <- 0 }
+    upset_data <- as.data.frame(upset_data)
+    
+    # Convertir a lógico para ComplexUpset
+    upset_data[conditions] <- upset_data[conditions] == 1
+
+    # 2. Generar el UpSet Plot con etiquetas de Set Size
+    p <- upset(
+      upset_data,
+      conditions,
+      name = paste("Intersecciones -", tipo),
+      width_ratio = 0.15,
+      # Anotaciones de las barras principales (verticales)
+      base_annotations = list(
+        'Intersection size' = intersection_size(
+          counts = TRUE,
+          text = list(size = 3, fontface = 'bold', vjust = -0.5),
+          mapping = aes(fill = 'Intersection')
+        ) + scale_fill_manual(values = c('Intersection' = '#2c3e50'), guide = 'none')
+      ),
+      # NUEVO: Anotaciones de las barras de los sets (horizontales a la izquierda)
+      set_sizes = (
+        upset_set_size() + 
+        geom_text(aes(label = ..count..), stat = 'count', hjust = -1.1, size = 3, color = "white", fontface = "bold") +
+        expand_limits(y = max(colSums(upset_data[conditions])) * 1.2) +
+        theme(axis.text.x = element_text(angle = 90))
+      ),
+      themes = upset_default_themes(text = element_text(size = 12)),
+      stripes = upset_stripes(colors = c('grey96', 'white'))
+    ) + 
+      labs(title = paste("Transcript Distribution:", tipo),
+           subtitle = "Horizontal bars: Total IDs per condition | Vertical bars: Shared IDs")
+
+    # 3. Guardado
+    file_name <- paste0("upset_labeled_", gsub("[^A-Za-z0-9]+", "_", tipo), ".pdf")
+    ggsave(file.path(output_dir, file_name), plot = p, width = 10, height = 7)
+  })
+}
+
+create_upset_by_rna_type(
+  conditions = c("F_npl", "F_smt", "M_npl", "M_smt"),
+  selected_types = c("BambuTx","Mt_rRNA","Mt_tRNA","Y_RNA","lncRNA","misc_RNA","processed_pseudogene","protein_coding","pseudogene","rRNA","ribozyme","scaRNA","snRNA","snoRNA","miRNA" )) # Opcional: enfócate en tus favoritos
+```
+
+```{r} 
+# PARA NUMERO DE GENES Y TRANSCRITOS
+# 1. Asegúrate de que la función incluya 'Symbol' en el select
+procesar_counts <- function(info, nombre_condicion) {
+  matrices[[info$df]] %>%
+    # Selección inicial (incluyendo Symbol para el conteo de genes)
+    dplyr::select(Txn_name, Symbol, all_of(info$cols))  %>%
+    
+    pivot_longer(
+      cols = all_of(info$cols), 
+      names_to = "sample", 
+      values_to = "Value"
+    ) %>%
+    
+    filter(Value > 20) %>%
+    
+    # Lógica original: quedarse con el registro más alto por Txn_name
+    arrange(Txn_name, desc(Value)) %>%
+    distinct(Txn_name, .keep_all = TRUE) %>%
+    
+    mutate(condition = nombre_condicion)
+}
+
+
+# 2. Ejecutar el proceso y resumir en un solo paso
+# Combinamos todas las condiciones y calculamos los totales de inmediato
+df_summary <- imap_dfr(config, ~ procesar_counts(.x, .y)) %>%
+  filter(Txn_name != "" & Symbol != "") %>%
+  group_by(condition) %>%
+  summarise(
+    Transcritos = n_distinct(Txn_name),
+    Genes = n_distinct(Symbol),
+    .groups = "drop"
+  ) %>%
+  # Convertir a formato largo para ggplot (faceting)
+  pivot_longer(cols = c(Transcritos, Genes), names_to = "Metrica", values_to = "Total")
+
+# 3. Definir orden de las condiciones
+orden_condiciones <- c("M_smt", "F_smt", "M_npl", "F_npl")
+df_summary$condition <- factor(df_summary$condition, levels = orden_condiciones)
+
+# 4. ggplot optimizado para mostrar ambos en un solo gráfico
+isoform_and_gene_plots<- ggplot(df_summary, aes(x = condition, y = Total, fill = condition)) +
+                          geom_bar(stat = "identity", color = "black", width = 0.7) +
+                          geom_text(
+                            aes(label = Total), 
+                            vjust = -0.5, 
+                            fontface = "bold", 
+                            size = 4
+                          ) +
+                          # El facet_wrap crea dos paneles: uno para Genes y otro para Transcritos
+                          facet_wrap(~ Metrica, scales = "free_y") + 
+                          scale_fill_brewer(palette = "Set2") +
+                          labs(
+                            title = "Conteo de Transcritos y Genes por Condición",
+                            subtitle = "Basado en el valor máximo por réplica (> 20 counts)",
+                            x = "Condición Experimental",
+                            y = "Cantidad Detectada"
+                          ) +
+                          theme_minimal(base_size = 14) +
+                          theme(
+                            legend.position = "none",
+                            strip.text = element_text(face = "bold", size = 15),
+                            panel.grid.major.x = element_blank(),
+                            axis.text.x = element_text(angle = 45, hjust = 1, face = "bold")
+                          ) +
+                          expand_limits(y = max(df_summary$Total) * 1.1)
+
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/bar_all_genes_and_isoforms.pdf")), isoform_and_gene_plots, width = 12, height = 6)
+```
+
+```{r}
+procesar_counts <- function(info, nombre_condicion) {
+  matrices[[info$df]] %>%
+    dplyr::select(Txn_name, all_of(info$cols)) %>%
+    pivot_longer(cols = all_of(info$cols), names_to = "sample", values_to = "Value") %>%
+    group_by(Txn_name) %>%
+    filter((Value > 20)) %>%
+    summarise(Mean_Value = mean(Value), .groups = "drop") %>%
+    mutate(condition = nombre_condicion)
+}
+# Unimos todos los datos primero
+num_rna <- imap_dfr(config, ~ procesar_counts(.x, .y))
+
+# Ahora aplicamos la limpieza y el ranking sobre el total
+num_rna_final <- num_rna %>%
+  # 1. Eliminar duplicados reales (mismo transcrito en misma condición)
+  distinct(Txn_name, condition, .keep_all = TRUE) %>%
+  
+  # 2. Agrupar por condición para que el ranking reinicie en cada una
+  group_by(condition) %>%
+  
+  # 3. Ordenar y asignar ranking
+  arrange(Mean_Value, .by_group = TRUE) %>%
+  mutate(
+    exp_rank = row_number()
+  ) %>%
+  ungroup()
+
+fwrite(num_rna_final,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/expression_rank_all_conditions_3.txt")
+
+selected_labels <- c("Camk2a-201","Homer1-201","Gabra1-201","Homer3-202","Ntrk2-203","Sema5a-201","Syt12-201","Itgb1-202","Shank1-203","Mt-co3-201",
+"Mt-atp6-201",	
+"Mt-cyb-201", 	
+"Mt-nd1-201",	
+"Mt-nd2-201",	
+"Mt-nd3-201",	
+"Mt-nd4-201",	
+"Mt-nd5-201",
+"Apoe-202",
+"Actbl2-203",
+"Calm2-201",
+"Calm1-201")
+
+num_rna_final$condition <- factor(
+  num_rna_final$condition,
+  levels = c("M_smt", "F_smt", "M_npl", "F_npl")   # <-- orden que tú quieras
+)
+
+library(ggrepel)
+ranked_plot <- ggplot(num_rna_final, aes(x = exp_rank, y = log10(Mean_Value))) +
+  geom_point(aes(color = condition), size = 0.1, alpha = 1) +
+  geom_text_repel(
+  data = unique(num_rna_final %>% filter(Txn_name %in% selected_labels)),  # top 50 mayor expresión
+  aes(label = Txn_name),
+  size = 1.3,
+  max.overlaps = Inf,
+  box.padding = 0.8,
+  point.padding = 0.1,
+  segment.color = "grey90"
+  ) +
+  labs(
+    x = "Expression rank",
+    y = "log10(Average expression)",
+    title = ""
+  ) +
+  ylim(0,6)+
+  facet_wrap(~condition,nrow=1,ncol=4)+
+  scale_color_manual(values = c("M_npl"="#2EA7A0","M_smt"="#2A5A78","F_npl" = "#965494", "F_smt" = "#575499"))+
+  theme_classic(base_size = 6)+ theme(
+  axis.text.x = element_text(angle = 45, hjust = 1)) +
+   theme(
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.25)
+  )
+
+print(ranked_plot)
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/expression_rank_all_conditions_3.pdf")), ranked_plot, dpi = 600, width = 8, height = 2.5)
+```
+
+
+```{r}
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_3_Smt")
+
+S_fm_DE <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/DE_results_annotated.txt")
+S_fm_DE_2 <- S_fm_DE %>% filter(str_detect(rn, "BambuTx*"))
+
+S_fm_DE_3 <- merge(S_fm_DE_2,new_bambu_id,by.x="rn",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(rn=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+S_fm_DE_4 <- S_fm_DE %>% filter(!str_detect(rn, "BambuTx*"))
+
+S_fm_DE<- rbind(S_fm_DE_3,S_fm_DE_4)
+
+fwrite(S_fm_DE,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/DE_results_annotated_with_new_bambu_id.txt")
+
+#------------------------------------
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_4_Npl")
+
+N_fm_DE <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated.txt")
+N_fm_DE_2 <- N_fm_DE %>% filter(str_detect(rn, "BambuTx*"))
+
+N_fm_DE_3 <- merge(N_fm_DE_2,new_bambu_id,by.x="rn",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(rn=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+N_fm_DE_4 <- N_fm_DE %>% filter(!str_detect(rn, "BambuTx*"))
+
+N_fm_DE<- rbind(N_fm_DE_3,N_fm_DE_4)
+
+fwrite(N_fm_DE,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated_with_new_bambu_id.txt")
+
+#------------------------------------
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_1_Fem")
+
+F_ns_DE <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated.txt")
+F_ns_DE_2 <- F_ns_DE %>% filter(str_detect(rn, "BambuTx*"))
+
+F_ns_DE_3 <- merge(F_ns_DE_2,new_bambu_id,by.x="rn",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(rn=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+F_ns_DE_4 <- F_ns_DE %>% filter(!str_detect(rn, "BambuTx*"))
+
+F_ns_DE<- rbind(F_ns_DE_3,F_ns_DE_4)
+
+fwrite(F_ns_DE,"/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated_with_new_bambu_id.txt")
+
+#------------------------------------
+
+new_bambu_id <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_6/separated_prev_male_and_female_gff/BambuTxs_id_equivalence_long.txt")
+new_bambu_id <- new_bambu_id %>% filter(Origen=="ID_2_Male")
+
+M_ns_DE <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated.txt")
+M_ns_DE_2 <- M_ns_DE %>% filter(str_detect(rn, "BambuTx*"))
+
+M_ns_DE_3 <- merge(M_ns_DE_2,new_bambu_id,by.x="rn",by.y="BambuTx_ID",all.x=T) %>%
+               mutate(rn=ID_Unico) %>%
+               dplyr::select(-ID_Unico,-Origen)
+
+M_ns_DE_4 <- M_ns_DE %>% filter(!str_detect(rn, "BambuTx*"))
+
+M_ns_DE<- rbind(M_ns_DE_3,M_ns_DE_4)
+
+fwrite(M_ns_DE,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated_with_new_bambu_id.txt")
+```
+
+```{r}
+run_enrichment_analysis_tx <- function(
+  transcripts_file,
+  background_file,
+  output_dir,
+  list_enrich,
+  top_n = 20,
+  distinct_genes = TRUE,
+  reg_labels,
+  db
+) {
+  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+  library(tidyverse)
+  library(enrichR)
+  library(viridis)
+  library(forcats)
+  library(ggrepel)
+
+  transcripts_df <- fread(transcripts_file,header = F) %>% mutate(V1=str_replace(V1,"-.*",""))
+  bkg_df <- background_file
+    
+  
+    enrichr_all<- enrichr(transcripts_df$V1, databases = db, background = bkg_df$x)[[1]]
+    
+    enrichr_all$Hits <- sapply(enrichr_all$Genes, function(x) {
+      if (is.na(x) || trimws(x) == "") return(0)
+      length(unlist(strsplit(x, ";|,")))
+    })
+    
+    enrichr_all <- enrichr_all %>%
+      mutate(TopGenes = str_split(Genes, "[;,]")) %>%
+      mutate(Label = sapply(TopGenes, function(x) paste(head(x, 4), collapse = ", ")))
+
+    db_output_dir <- file.path(output_dir, gsub(" ", "_", db))
+    dir.create(db_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+    write_tsv(enrichr_all, file.path(db_output_dir, "enrichment_all_txn.tsv"))
+
+    max_hits <- max(enrichr_all$Hits, na.rm = TRUE)
+    
+    enrichr_all <- enrichr_all %>% filter(!is.na(Term)) %>% slice_head(n = top_n)    
+    
+    bubble <- enrichr_all %>%
+      ggplot(aes(x = -log10(Adjusted.P.value), y = fct_reorder(Term, -log10(Adjusted.P.value)), size = Hits)) +
+      geom_segment(aes(x = 0, xend = -log10(Adjusted.P.value), yend = Term), linewidth = 0.5) +
+      geom_point() +
+      geom_label_repel(aes(label = Label), fill = "white", label.size = 0.2,
+                       size = 1.5, segment.color = NA, box.padding = 0.2,
+                       max.overlaps = Inf, nudge_y = 0.5) +
+      scale_color_viridis_c(option = "inferno", begin = 0.1, end = 0.85) +
+      scale_size_continuous(range = c(1, 5), limits = c(1, max_hits)) +
+      geom_vline(xintercept = -log10(0.05), linetype = "dashed") +
+      theme_minimal() +
+      theme(
+        legend.position = "right",
+        panel.border = element_rect(color = "black", fill = NA),
+        strip.background = element_rect(fill = "gray90", color = "black"),
+        strip.text = element_text(face = "bold"),
+        panel.grid.major.y = element_line(color = "gray90")
+      ) +
+      labs(x = "-log10(Adjusted p-value)", y = NULL, size = "Hits") +
+      coord_cartesian(clip = "off")
+
+    ggsave(file.path(db_output_dir, "bubble_plot_txn.pdf"), bubble, width = 9, height = 4)
+  }
+```
+
+```{r}
+background <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/expression_rank_all_conditions_3.txt")
+
+background <- background %>% mutate(Txn_name=str_replace(Txn_name,"-.*","")) %>%
+                             dplyr::select(Txn_name) %>%
+                             distinct(Txn_name)
+analisis_txn_lista <- list(
+  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_only_expression_20_final_annotated_F_npl_only.txt",
+    background_file = background,
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_venn_txns_only_expression_20_final_annotated_F_npl_only",
+    db = c("GO_Biological_Process_2025")
+  ),
+  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_only_expression_20_final_annotated_M_npl_only.txt",
+    background_file = background,
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_venn_txns_only_expression_20_final_annotated_M_npl_only",
+    db = c("GO_Biological_Process_2025")
+  ),
+  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_only_expression_20_final_annotated_F_smt_only.txt",
+    background_file = background,
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_venn_txns_only_expression_20_final_annotated_F_smt_only",
+    db = c("GO_Biological_Process_2025")
+  ),  
+  list(
+    transcripts_file = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/venn_txns_only_expression_20_final_annotated_M_smt_only.txt",
+    background_file = background,
+    output_dir = "/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/Enrichment_venn_txns_only_expression_20_final_annotated_M_smt_only",
+    db = c("GO_Biological_Process_2025")
+  ))
+
+for (params in analisis_txn_lista) {
+  do.call(run_enrichment_analysis_tx, params)
+}
+```
+
+```{r}
+rn7_txlens_ann_DE_sv <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/transcripts_lengths_and_log2fc.txt",sep="\t")
+rn7_txlens_ann_DE_sv_2 <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/transcripts_lengths_and_log2fc.txt",sep="\t")
+```
+
+```{r}
+rna_types<- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/rna_types_by_sample_and_exp_value.txt")
+
+txn_ann <- fread("/media/administrator/Storage_1/JPS/reference/table_gene_name_txn_id_and_type.txt")
+
+pc <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_protein_coding.txt")
+pc_ann <- merge(pc,txn_ann, by.x = "TXNAME",by.y="Txn_id")
+
+pc_ann_F <- pc_ann %>% filter(F_npl=="TRUE" & F_smt=="TRUE" & M_npl=="FALSE" & M_smt=="FALSE")
+pc_ann_M <- pc_ann %>% filter(M_npl=="TRUE" & M_smt=="TRUE" & F_npl=="FALSE" & F_smt=="FALSE")
+
+fwrite(pc_ann_F,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_protein_coding_only_Fem.txt")
+fwrite(pc_ann_M,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_protein_coding_only_Male.txt")
+
+
+lncRNAs <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_lncRNA.txt")
+lncRNAs_ann <- merge(lncRNAs,txn_ann, by.x = "TXNAME",by.y="Txn_id")
+
+lncRNAs_ann_F <- lncRNAs_ann %>% filter(F_npl=="TRUE" & F_smt=="TRUE" & M_npl=="FALSE" & M_smt=="FALSE")
+lncRNAs_ann_M <- lncRNAs_ann %>% filter(M_npl=="TRUE" & M_smt=="TRUE" & F_npl=="FALSE" & F_smt=="FALSE")
+
+fwrite(lncRNAs_ann_F,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_lncRNAs_only_Fem.txt")
+fwrite(lncRNAs_ann_M,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_lncRNAs_only_Male.txt")
+
+pseu <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_pseudogene.txt")
+pseu_ann <- merge(pseu,txn_ann, by.x = "TXNAME",by.y="Txn_id")
+
+pseu_ann_F <- pseu_ann %>% filter(F_npl=="TRUE" & F_smt=="TRUE" & M_npl=="FALSE" & M_smt=="FALSE")
+pseu_ann_M <- pseu_ann %>% filter(M_npl=="TRUE" & M_smt=="TRUE" & F_npl=="FALSE" & F_smt=="FALSE")
+
+fwrite(pseu_ann_F,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_pseudogenes_ann_F_only_Fem.txt")
+fwrite(pseu_ann_M,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_pseudogenes_ann_M_only_Male.txt")
+
+scarna <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_scaRNA.txt")
+scarna_ann <- merge(scarna,txn_ann, by.x = "TXNAME",by.y="Txn_id")
+
+scarna_ann_F <- scarna_ann %>% filter(F_npl=="TRUE" & F_smt=="TRUE" & M_npl=="FALSE" & M_smt=="FALSE")
+scarna_ann_M <- scarna_ann %>% filter(M_npl=="TRUE" & M_smt=="TRUE" & F_npl=="FALSE" & F_smt=="FALSE")
+
+fwrite(scarna_ann_F,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_scarna_ann_only_Fem.txt")
+fwrite(scarna_ann_M,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_scarna_ann_only_Male.txt")
+
+snorna <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_snoRNA.txt")
+snorna_ann <- merge(snorna,txn_ann, by.x = "TXNAME",by.y="Txn_id")
+
+snorna_ann_F <- snorna_ann %>% filter(F_npl=="TRUE" & F_smt=="TRUE" & M_npl=="FALSE" & M_smt=="FALSE")
+snorna_ann_M <- snorna_ann %>% filter(M_npl=="TRUE" & M_smt=="TRUE" & F_npl=="FALSE" & F_smt=="FALSE")
+
+fwrite(snorna_ann_F,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_snorna_ann_F_only_Fem.txt")
+fwrite(snorna_ann_M,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_snorna_ann_M_only_Male.txt")
+
+mttrna <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_Mt_tRNA.txt")
+mttrna_ann <- merge(mttrna,txn_ann, by.x = "TXNAME",by.y="Txn_id")
+
+mttrna_ann_F <- mttrna_ann %>% filter(F_npl=="TRUE" & F_smt=="TRUE" & M_npl=="FALSE" & M_smt=="FALSE")
+mttrna_ann_M <- mttrna_ann %>% filter(M_npl=="TRUE" & M_smt=="TRUE" & F_npl=="FALSE" & F_smt=="FALSE")
+
+fwrite(mttrna_ann_F,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_mttrna_ann_F_only_Fem.txt")
+fwrite(mttrna_ann_M,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/venn_por_tipo/venn_table_mttrna_ann_M_only_Male.txt")
+```

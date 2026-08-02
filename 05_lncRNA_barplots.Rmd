@@ -1,0 +1,92 @@
+---
+title: "lncRNA_quantification_and_barplots"
+output: html_document
+---
+```{r}
+lrna_F_ctrl_npl_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico/09_F_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated.txt")
+lrna_M_ctrl_npl_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_2/09_M_txn_diff_exp/01_Ctrl_Npl_vs_Smt/DE_results_annotated.txt")
+lrna_FM_smt_vs_smt <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_3/09_FM_Smt/Smt_Fem_vs_Male/DE_results_annotated.txt")
+lrna_FM_npl_vs_npl <- fread("/media/administrator/Storage_1/JPS_2/Paper_metodologico_4/09_FM_Npl/Npl_Fem_vs_Male/DE_results_annotated.txt")
+
+comparison <- list(lrna_F_ctrl_npl_vs_smt,lrna_M_ctrl_npl_vs_smt,lrna_FM_smt_vs_smt,lrna_FM_npl_vs_npl)
+comparison_name <- c("lrna_F_ctrl_npl_vs_smt","lrna_M_ctrl_npl_vs_smt","lrna_FM_smt_vs_smt","lrna_FM_npl_vs_npl")
+
+b <- data.frame()
+
+for(i in 1:length(comparison)){
+a <- comparison[[i]] %>% filter(str_detect(type,"lncRNA")) %>%
+                                                               filter(str_detect(Txn_name,"ENSRNOT")) %>%
+                                                               filter(!str_detect(Regulation,"Unchanged")) %>%
+                                                               arrange(desc(log2FoldChange)) %>%
+                                                               mutate(Comparison=comparison_name[i])
+b <- rbind(b,a)
+  }
+
+df<- as.data.frame(table(b$Comparison,b$Regulation))
+colnames(df) <- c("Comparison","Regulation","DE_lncRNA")
+
+dir.create("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs")
+fwrite(b,"/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/all_lncRNA_DE.txt")
+
+lncRNA_plot <- ggplot(df, aes(x = Regulation, y = DE_lncRNA, fill = Regulation)) +
+                      geom_bar(stat = "identity",position = position_dodge(width = 0.2)) +
+                      geom_text(aes(label = DE_lncRNA),
+                                position = position_dodge(width = 0.5),
+                                vjust = 1.2,          # desplaza el texto hacia abajo dentro de la barra
+                                color = "white",
+                                fontface = "bold") +
+                      facet_wrap(~Comparison) +
+                      theme_minimal() +
+                      labs(title = "lncRNAs",
+                           x = "Regulation",
+                           y = "number of lncRNAs") +
+                      theme(strip.text = element_text(face = "bold"))
+
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/bar_DE_lncRNA_plot.pdf")), lncRNA_plot, width = 3, height = 3)
+```
+
+```{r}
+d <- data.frame()
+for(i in 1:length(comparison)){
+c <- comparison[[i]] %>% filter(str_detect(rn,"BambuTx"))%>%
+                         filter(!str_detect(Regulation,"Unchanged")) %>%
+                         arrange(desc(log2FoldChange)) %>%
+                         mutate(Comparison=comparison_name[i])
+d <- rbind(d,c)
+  }
+```
+
+```{r}
+d <- data.frame()
+for(i in 1:length(comparison)){
+c <- comparison[[i]] %>% #filter(str_detect(rn,"BambuTx"))%>%
+                         filter(!str_detect(Regulation,"Unchanged")) %>%
+                         mutate(Type = if_else(str_detect(rn, "BambuTx"), "BambuTx", Type)) %>% 
+                         arrange(desc(log2FoldChange)) %>%
+                         mutate(Comparison=comparison_name[i])
+d <- rbind(d,c)
+}
+
+df<- as.data.frame(table(d$Comparison,d$Regulation,d$Type))
+colnames(df) <- c("Comparison","Regulation","Type","DE_RNA")
+
+df <- df %>% filter(Type %in% c("BambuTx","lncRNA"))
+df <- df %>% filter(Type %in% c("lncRNA"))
+
+RNA_plot <- ggplot(df, aes(x = Regulation, y = DE_RNA, fill = Regulation)) +
+                      geom_bar(stat = "identity",position = position_dodge(width = 0.2)) +
+                      geom_text(aes(label = DE_RNA),
+                                position = position_dodge(width = 0.5),
+                                vjust = 1.2,          # desplaza el texto hacia abajo dentro de la barra
+                                color = "white",
+                                fontface = "bold") +
+                      facet_wrap(~Comparison+Type) +
+                      theme_minimal() +
+                      labs(title = "RNAs",
+                           x = "Regulation",
+                           y = "number of lncRNAs") +
+                      theme(strip.text = element_text(face = "bold"))
+print(RNA_plot)
+ggsave(file.path(paste0("/media/administrator/Storage_1/JPS_2/Paper_metodologico_5/25_lncRNAs/bar_DE_lncRNA_plot_2.pdf")), RNA_plot, width = 6, height = 6)
+```
+
