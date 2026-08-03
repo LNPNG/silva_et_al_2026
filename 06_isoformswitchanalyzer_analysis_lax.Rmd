@@ -452,44 +452,6 @@ colnames(isoform_res_ann)
 write.csv(isoform_res_ann, paste0(output_dir,"All_significative_DTU.csv"), row.names = FALSE)
 ```
 
-#Plot number of significative changes in isoform usage DTU by comparison and |dIF|>0.2
-```{r}
-library(ggplot2)
-library(dplyr)
-
-summary_data <- isoform_res_ann %>%
-  filter(
-    comparison %in% c(
-      "F_Smt_vs_M_Smt",
-      "M_Npl_vs_M_Smt",
-      "F_Npl_vs_F_Smt",
-      "F_Npl_vs_M_Npl"
-    ),
-    padj < 0.05,
-    abs(dIF) > 0.1
-  ) %>%
-  group_by(comparison) %>%
-  summarise(
-    n_isoforms = n(),
-    .groups = "drop"
-  )
-# 2. Crear el gráfico de barras
-barplot_dtu <- ggplot(summary_data, aes(x = comparison, y = n_isoforms, fill = comparison)) +
-                geom_bar(stat = "identity", color = "black", show.legend = FALSE) +
-                geom_text(aes(label = n_isoforms), vjust = -0.5, size = 4) + # Añade el número arriba
-                theme_minimal() +
-                labs(
-                  title = "Número de Isoformas Significativas por Comparación",
-                  subtitle = "Filtro: padj < 0.05",
-                  x = "Comparison",
-                  y = "Isoforms"
-                ) +
-                theme(axis.text.x = element_text(angle = 45, hjust = 1)) # Rota etiquetas si son largas
-
-pdf(paste0(output_dir,"isoform_usage_barplot_lax.pdf"), width = 4, height = 4)
-print(barplot_dtu) 
-dev.off()
-```
 
 #Function to generate heatmaps of genes with two significative isoforms with DTU
 ```{r Heatmap function}
@@ -582,7 +544,7 @@ generate_dIF_heatmap <- function(
 ```
 
 
-```{r Heatmap function}
+```{r}
 # Classification of DTU changes of the two significative isoform by comparison
 library(dplyr)
 library(ggplot2)
@@ -596,7 +558,6 @@ isoform_res_ann <- isoform_res_ann %>% mutate(comparison=paste0(condition_1,"_vs
 colnames(isoform_res_ann)
 
 
-#genes with two significant DTU isoforms with dIF > 0.1
 genes_two_isoforms <- isoform_res_ann %>%
   filter(
     comparison %in% c(
@@ -604,17 +565,29 @@ genes_two_isoforms <- isoform_res_ann %>%
       "M_Npl_vs_M_Smt",
       "F_Npl_vs_F_Smt",
       "F_Npl_vs_M_Npl"
-    ),
-    padj < 0.05, 
+    )
+  ) %>%
+  group_by(comparison, Symbol) %>%
+  
+  # Exactamente dos isoformas diferentes en el gen
+  filter(n_distinct(Txn_name) == 2) %>%
+  
+  # Ambas deben cumplir significancia y tamaño del efecto
+  filter(
+    padj < 0.05,
     abs(dIF) > 0.1
   ) %>%
-  # Group by comparison and gene(Symbol)
-  group_by(comparison, Symbol) %>%
-  # Filter those with 2 isoforms
-  filter(n() == 2) %>%
-  # Verify that they are different isoform
-  filter(length(unique(Txn_name)) == 2) %>%
+  
+  # Las dos isoformas deben permanecer después del filtrado
+  filter(n_distinct(Txn_name) == 2) %>%
+  
+  # Una aumenta y la otra disminuye
+  filter(
+    any(dIF > 0.1),
+    any(dIF < -0.1)
+  ) %>%
   ungroup()
+
 
 genes_two_isoform_dtu_sign <- genes_two_isoforms %>% filter(padj<0.05)
 fwrite(genes_two_isoform_dtu_sign, paste0(output_dir,"genes_with_two_isoform_switch_significative.txt"))
@@ -754,7 +727,7 @@ generate_dIF_heatmap(
 
 #Quantify the number of genes with two significant DTU changes
 genes_two_iso_heatmap<- rbind(FM_strat_specific_table,F_strat_specific_table,M_strat_specific_table,S_sex_divergent_table,N_sex_divergent_table)
-fwrite(genes_two_iso_heatmap, paste0("genes_with_two_isoform_switch_significative_heatmap.txt"))
+fwrite(genes_two_iso_heatmap, paste0(output_dir,"genes_with_two_isoform_switch_significative_heatmap.txt"))
 
 summary_genes_two_isoform_DTU <- genes_two_iso_heatmap %>%
   group_by(Type) %>%

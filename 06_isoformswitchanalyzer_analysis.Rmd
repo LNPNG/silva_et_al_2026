@@ -595,7 +595,6 @@ isoform_res_ann <- isoform_res_ann %>% mutate(comparison=paste0(condition_1,"_vs
 colnames(isoform_res_ann)
 
 
-#genes with two significant DTU isoforms with |dIF| > 0.2
 genes_two_isoforms <- isoform_res_ann %>%
   filter(
     comparison %in% c(
@@ -603,17 +602,29 @@ genes_two_isoforms <- isoform_res_ann %>%
       "M_Npl_vs_M_Smt",
       "F_Npl_vs_F_Smt",
       "F_Npl_vs_M_Npl"
-    ),
-    padj < 0.05, 
+    )
+  ) %>%
+  group_by(comparison, Symbol) %>%
+  
+  # Exactamente dos isoformas diferentes en el gen
+  filter(n_distinct(Txn_name) == 2) %>%
+  
+  # Ambas deben cumplir significancia y tamaño del efecto
+  filter(
+    padj < 0.05,
     abs(dIF) > 0.2
   ) %>%
-  # Group by comparison and gene(Symbol)
-  group_by(comparison, Symbol) %>%
-  # Filter those with 2 isoforms
-  filter(n() == 2) %>%
-  # Verify that they are different isoform
-  filter(length(unique(Txn_name)) == 2) %>%
+  
+  # Las dos isoformas deben permanecer después del filtrado
+  filter(n_distinct(Txn_name) == 2) %>%
+  
+  # Una aumenta y la otra disminuye
+  filter(
+    any(dIF > 0.2),
+    any(dIF < -0.2)
+  ) %>%
   ungroup()
+
 
 genes_two_isoform_dtu_sign <- genes_two_isoforms %>% filter(padj<0.05)
 fwrite(genes_two_isoform_dtu_sign, paste0(output_dir,"genes_with_two_isoform_switch_significative.txt"))
