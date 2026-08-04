@@ -30,7 +30,7 @@ A joint model tests the interaction between sex and cellular compartment.
 2. Retain mapped reads, sort and index BAM files, and perform alignment/coverage quality control.
 3. Build annotation lookup tables from Ensembl release 113.
 4. Discover and quantify annotated and novel transcripts with `bambu`.
-5. Test differential transcript expression with `DESeq2` (including optional `ComBat-seq` batch correction in pairwise analyses).
+5. Test differential transcript expression with `DESeq2`.
 6. Summarize RNA biotypes, normalized-count composition, genes, isoforms, overlaps, expression ranks, transcript structures, and enrichment results.
 7. Test sex × compartment interactions using Wald and likelihood-ratio tests.
 8. Test differential isoform usage with `IsoformSwitchAnalyzeR`/`DEXSeq` under strict and lax pre-filtering strategies.
