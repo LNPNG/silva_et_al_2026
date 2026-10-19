@@ -165,20 +165,6 @@ The interaction notebook fits a full sex-by-compartment model and evaluates the 
 
 The IsoformSwitchAnalyzeR notebooks compare several pre-filtering schemes before running the selected DTU model. Significant DTU results are subsequently summarized using adjusted *p*-values and changes in isoform fraction (`dIF`); consult the corresponding notebook for the exact strict/lax selection applied to each exported table.
 
-## Important reproducibility notes
-
-The following points should be addressed or documented before creating a release associated with the article:
-
-- **Absolute paths:** all scripts currently contain paths specific to the original workstation or external drives. Centralizing them in a configuration file would substantially improve portability.
-- **Intermediate objects:** several notebooks assume that objects or files were created by earlier chunks or notebooks. Run them in order and retain their output directory structure.
-- **`10_Mapped_reads_per_sample.Rmd`:** the first chunk calls `fread()` before attaching `data.table`; add `library(data.table)` or use `data.table::fread()` for execution in a clean R session. The notebook also uses `pivot_longer()` and `str_detect()`, so `tidyr` and `stringr` must be attached or namespace-qualified. Its plotted percentages are based on normalized DESeq2 counts, not raw mapped-read counts; consider renaming the notebook and output figure accordingly.
-- **`01_RCS_aln.sh`:** the sample vector and Dorado alignment commands are commented out. Define `samples` and uncomment the appropriate input path before use.
-- **`06_DESeq2_interaction_model.Rmd`:** `sample_ids` must be defined before metadata construction. Also verify the input-column selection carefully; the original selection contains `2_MCN_aln_3_sort` twice before columns are renamed.
-- **`08_trackplots.Rmd`:** the first 12-sample `bam_path` object is immediately overwritten by a one-sample object. Select the intended block before execution. Some sample identifiers in this notebook differ from the `1–3` IDs used elsewhere and should be reconciled or explained.
-- **Path spelling:** both `administrator` and `administrador` appear in the scripts; these refer to different literal paths on Linux and should be standardized.
-- **External services:** enrichment analysis queries Enrichr and therefore requires an internet connection and records results that may change as databases are updated. Report the database names and access date in the manuscript or release metadata.
-- **Software versions and random state:** add `sessionInfo()`, environment lock files, and any random seeds used in figure generation or statistical procedures.
-- **Large data files:** BAM, bigWig, reference, and intermediate result files should normally be excluded from Git with `.gitignore` and deposited in an appropriate scientific data repository.
 
 
 ## Authors and contact
