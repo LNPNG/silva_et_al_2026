@@ -2,7 +2,7 @@
 
 This repository contains the analysis code supporting a long-read RNA-sequencing study of sex-associated transcriptomic differences between soma and neuropil samples from rat tissue. The workflow covers read alignment and quality control, transcript discovery and quantification, differential transcript expression, sex-by-compartment interaction testing, differential transcript usage (DTU), functional enrichment, poly(A)-tail analyses, and transcript-level visualization.
 
-> **Publication status:** manuscript citation, DOI, data accession, author list, and repository license must be added when available.
+> **Publication status:** Silva, J.P., Catalán, J., Olave, F.A. et al. Long-read RNA sequencing reveals sex-associated isoform distribution in soma and neuropil of the rat hippocampal CA1. Biol Sex Differ (2026). https://doi.org/10.1186/s13293-026-00988-5
 
 ## Study design
 
