@@ -90,7 +90,7 @@ The analyses use the Ensembl *Rattus norvegicus* mRatBN7.2 reference, release 11
 
 Raw and processed sequencing data should be linked here after deposition:
 
-> **Data availability:** `[GEO/SRA/ENA accession to be added]`
+> **Data availability:** `(SRA) under the accession PRJNA1461207  [(https://www.ncbi.nlm.nih.gov/sra/?term=PRJNA1461207)]
 
 ## Software requirements
 
@@ -120,8 +120,6 @@ sva, tibble, tidyr, tidyverse, VennDiagram, viridis
 ```
 
 The DTU workflow additionally refers to `BSgenome.Rnorvegicus.UCSC.rn7` for genome-aware isoform consequence analysis.
-
-Package versions were not recorded in the submitted scripts. For archival reproducibility, we recommend adding either an `renv.lock` file or the output of `sessionInfo()` from the environment used for the final analysis.
 
 ## Running the workflow
 
